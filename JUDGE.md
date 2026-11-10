@@ -15,7 +15,10 @@ To see `qnx-flow` cross-compile, synthesize an IFS image, boot headless QEMU, an
 # 2. Run the QNX microkernel IPC & latency benchmark (MsgSend/MsgReply/MsgSendPulse):
 ./qnx-flow bench
 
-# 3. Run the 50-case real-time benchmark evaluation:
+# 3. Run the Differential Shadow Benchmark (Baseline vs Candidate Shadow Clones):
+./qnx-flow shadow
+
+# 4. Run the 50-case real-time benchmark evaluation:
 ./eval/run_eval.py
 ```
 

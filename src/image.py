@@ -6,11 +6,13 @@ from .config import QnxConfig
 def assemble_test_image(workspace_dir: str, binary_path: str, target_dir: str, config: QnxConfig) -> bool:
     os.makedirs(f"{target_dir}/local/snippets", exist_ok=True)
     
-    # Write custom IFS entries
+    # Write custom IFS entries with executable permissions and C++ shared libraries
     ifs_files_path = f"{target_dir}/local/snippets/ifs_files.custom"
     with open(ifs_files_path, "w", encoding="utf-8") as f:
-        f.write(f"test_runner = {binary_path}\n")
-        f.write("shutdown = sbin/shutdown\n")
+        f.write(f"[perms=0755] test_runner = {binary_path}\n")
+        f.write("[perms=0755] shutdown = sbin/shutdown\n")
+        f.write("libstdc++.so.6 = lib/libstdc++.so.6\n")
+        f.write("libm.so.3 = lib/libm.so.3\n")
 
     ifs_start_path = f"{target_dir}/local/snippets/ifs_start.custom"
     with open(ifs_start_path, "w", encoding="utf-8") as f:
@@ -39,4 +41,3 @@ def assemble_test_image(workspace_dir: str, binary_path: str, target_dir: str, c
         print(res.stderr, file=sys.stderr)
         return False
     return True
-

@@ -89,7 +89,19 @@ Measure synchronous message-passing (`MsgSend` -> `MsgReceive` -> `MsgReply`) an
 ./qnx-flow bench
 ```
 
-### 5. Interactive Watch Mode (Inner-Loop)
+### 5. Differential Shadow Benchmarks (`qnx-flow shadow`)
+Eliminate host system noise by running two shadow clones (Baseline vs Candidate) simultaneously and computing the differential latency delta:
+```bash
+./qnx-flow shadow --baseline tests/example_suite.c --candidate tests/test_shadow_hardware.c
+```
+
+### 6. Virtual Hardware Shadow Clones (`/dev/shadow/*`)
+Test automotive CAN bus (`0x120` Vehicle Speed, `0x130` Steering, `0x140` Brake) and robotics 6-axis IMU sensor fusion pipelines inside QEMU with zero physical hardware via [`include/qnx_shadow_hw.h`](include/qnx_shadow_hw.h):
+```bash
+./qnx-flow test --suite tests/test_shadow_hardware.c
+```
+
+### 7. Interactive Watch Mode (Inner-Loop)
 Watch local C source and header files and automatically re-run tests in headless QEMU on every save (`Cmd+S` / `Ctrl+S`):
 ```bash
 ./qnx-flow watch

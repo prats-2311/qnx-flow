@@ -47,24 +47,28 @@ def cmd_build(args, workspace: str):
             
     return 0 if success else 1
 
-def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path: str = None, markdown_path: str = None):
+def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path: str = None, markdown_path: str = None, quiet: bool = False):
     os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
     bin_name = "test_runner"
     out_bin = os.path.join("build", bin_name)
     
-    print(f"\n[qnx-flow] Step 1/3: Cross-compiling {test_src} (QNX 8.0 {cfg.target_arch})...")
+    if not quiet:
+        print(f"\n[qnx-flow] Step 1/3: Cross-compiling {test_src} (QNX 8.0 {cfg.target_arch})...")
     if not compile_test(workspace, test_src, out_bin, cfg):
-        return 1
+        return {"summary": {"failed": 1, "total": 1}, "tests": []}
 
     target_dir = os.path.join(workspace, "build", "qemu_target")
-    print("[qnx-flow] Step 2/3: Synthesizing QNX IFS boot image...")
+    if not quiet:
+        print("[qnx-flow] Step 2/3: Synthesizing QNX IFS boot image...")
     if not assemble_test_image(workspace, f"/workspace/{out_bin}", target_dir, cfg):
-        return 1
+        return {"summary": {"failed": 1, "total": 1}, "tests": []}
 
-    print("[qnx-flow] Step 3/3: Booting headless QEMU & executing tests...")
+    if not quiet:
+        print("[qnx-flow] Step 3/3: Booting headless QEMU & executing tests...")
     report = execute_qemu_test(workspace, target_dir, cfg)
 
-    print_terminal_report(report)
+    if not quiet:
+        print_terminal_report(report)
 
     if junit_path:
         export_junit_xml(report, os.path.join(workspace, junit_path))
@@ -73,21 +77,78 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
     # Export GitHub Step Summary if in CI or explicitly requested
     export_github_summary(report, os.path.join(workspace, markdown_path) if markdown_path else None)
 
-    summary = report.get("summary", {})
-    if summary.get("failed", 0) > 0 or summary.get("total", 0) == 0:
-        return 1
-    return 0
+    return report
 
 def cmd_test(args, workspace: str):
     cfg = load_config(workspace, args.config)
     test_src = args.suite or (cfg.tests[0] if cfg.tests else "tests/example_suite.c")
-    return run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+    summary = report.get("summary", {})
+    return 0 if (summary.get("failed", 0) == 0 and summary.get("total", 0) > 0) else 1
 
 def cmd_bench(args, workspace: str):
     cfg = load_config(workspace, args.config)
     bench_src = args.suite or "tests/ipc_benchmark.c"
     print(f"[qnx-flow] Running QNX Neutrino Microkernel IPC & Latency Benchmark...")
-    return run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown)
+    report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown)
+    summary = report.get("summary", {})
+    return 0 if (summary.get("failed", 0) == 0 and summary.get("total", 0) > 0) else 1
+
+def cmd_shadow(args, workspace: str):
+    cfg = load_config(workspace, args.config)
+    baseline_src = args.baseline or "tests/example_suite.c"
+    candidate_src = args.candidate or "tests/test_shadow_hardware.c"
+
+    print("\n" + "=" * 70)
+    print("        QNX-FLOW DIFFERENTIAL SHADOW BENCHMARK RUNNER")
+    print("=" * 70)
+    print(f" Shadow Clone A (Baseline)  : {baseline_src}")
+    print(f" Shadow Clone B (Candidate) : {candidate_src}\n")
+
+    print("[qnx-flow-shadow] Launching Shadow Clone A (Baseline)...")
+    rep_a = run_test_pipeline(workspace, baseline_src, cfg, quiet=True)
+    tests_a = {t["name"]: t for t in rep_a.get("tests", [])}
+
+    print("[qnx-flow-shadow] Launching Shadow Clone B (Candidate)...")
+    rep_b = run_test_pipeline(workspace, candidate_src, cfg, quiet=True)
+    tests_b = {t["name"]: t for t in rep_b.get("tests", [])}
+
+    print("\n" + "=" * 76)
+    print("                    DIFFERENTIAL SHADOW ANALYSIS                    ")
+    print("=" * 76)
+    print(f" {'TEST / WORKLOAD':<30} | {'BASE (µs)':<10} | {'CAND (µs)':<10} | {'DELTA':<10} | {'VERDICT'}")
+    print("-" * 76)
+
+    # Compare all tests from both shadow runs
+    all_names = list(dict.fromkeys(list(tests_a.keys()) + list(tests_b.keys())))
+    has_regression = False
+
+    for name in all_names:
+        ta = tests_a.get(name)
+        tb = tests_b.get(name)
+
+        if ta and tb:
+            us_a = ta["us"]
+            us_b = tb["us"]
+            diff = us_b - us_a
+            pct = ((us_b - us_a) / us_a * 100.0) if us_a > 0 else 0.0
+
+            if diff > 10.0 and pct > 15.0:
+                verdict = f"\033[91mREGRESSION (+{pct:.1f}%)\033[0m"
+                has_regression = True
+            elif diff < -5.0:
+                verdict = f"\033[92mFASTER ({pct:.1f}%)\033[0m"
+            else:
+                verdict = "\033[92mPAR (STABLE)\033[0m"
+
+            print(f" {name:<30} | {us_a:<10.2f} | {us_b:<10.2f} | {diff:<+10.2f} | {verdict}")
+        elif tb:
+            print(f" {name:<30} | {'—':<10} | {tb['us']:<10.2f} | {'NEW':<10} | \033[94mNEW TEST (OK)\033[0m")
+        else:
+            print(f" {name:<30} | {ta['us']:<10.2f} | {'—':<10} | {'REMOVED':<10} | \033[93mDELETED\033[0m")
+
+    print("=" * 76 + "\n")
+    return 1 if has_regression else 0
 
 def cmd_watch(args, workspace: str):
     cfg = load_config(workspace, args.config)
@@ -100,7 +161,7 @@ def cmd_watch(args, workspace: str):
         for d in watch_dirs:
             for root, _, files in os.walk(d):
                 for f in files:
-                    if f.endswith((".c", ".h", ".json", ".py")):
+                    if f.endswith((".c", ".h", ".json", ".py", ".cpp")):
                         p = os.path.join(root, f)
                         try:
                             t = os.path.getmtime(p)
@@ -113,7 +174,6 @@ def cmd_watch(args, workspace: str):
     print(f"\n[qnx-flow-watch] Watching {len(watch_dirs)} directories for changes. (Press Ctrl+C to stop)")
     print(f"[qnx-flow-watch] Target test suite: {test_src}\n")
 
-    # Initial run
     run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
 
     last_mtime = get_max_mtime()
@@ -158,6 +218,11 @@ def main():
     p_bench.add_argument("--junit", "-j", help="Path to export JUnit XML report")
     p_bench.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
 
+    # shadow
+    p_shadow = subparsers.add_parser("shadow", help="Run differential shadow benchmark comparing baseline vs candidate")
+    p_shadow.add_argument("--baseline", "-b", help="Baseline test suite (default: tests/example_suite.c)")
+    p_shadow.add_argument("--candidate", "-k", help="Candidate test suite (default: tests/test_shadow_hardware.c)")
+
     # watch
     p_watch = subparsers.add_parser("watch", help="Watch source files and re-run tests on save")
     p_watch.add_argument("--suite", "-s", help="Path to test source file")
@@ -179,6 +244,8 @@ def main():
         sys.exit(cmd_test(args, workspace))
     elif args.command == "bench":
         sys.exit(cmd_bench(args, workspace))
+    elif args.command == "shadow":
+        sys.exit(cmd_shadow(args, workspace))
     elif args.command == "watch":
         sys.exit(cmd_watch(args, workspace))
     else:

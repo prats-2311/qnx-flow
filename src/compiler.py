@@ -5,7 +5,13 @@ from typing import List
 from .config import QnxConfig
 
 def compile_test(workspace_dir: str, source_file: str, output_binary: str, config: QnxConfig) -> bool:
-    arch_flag = "12.2.0,gcc_ntox86_64" if config.target_arch == "x86_64" else "12.2.0,gcc_ntoaarch64le"
+    is_cpp = source_file.endswith((".cpp", ".cc", ".cxx"))
+    
+    if is_cpp:
+        arch_flag = "12.2.0,gcc_ntox86_64_cxx" if config.target_arch == "x86_64" else "12.2.0,gcc_ntoaarch64le_cxx"
+    else:
+        arch_flag = "12.2.0,gcc_ntox86_64" if config.target_arch == "x86_64" else "12.2.0,gcc_ntoaarch64le"
+        
     cflags_str = " ".join(config.cflags)
     
     # Run qcc inside Docker
@@ -28,4 +34,3 @@ def compile_test(workspace_dir: str, source_file: str, output_binary: str, confi
         print(res.stderr, file=sys.stderr)
         return False
     return True
-
