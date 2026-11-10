@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -e
+WORKSPACE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+mkdir -p "$WORKSPACE_DIR/qnx/dot-qnx"
+mkdir -p "$WORKSPACE_DIR/qnx/sdp800"
+
+docker run --rm --platform linux/amd64 \
+  -v "$WORKSPACE_DIR/qnx/qnxsoftwarecenter:/opt/qnxsoftwarecenter" \
+  -v "$WORKSPACE_DIR/qnx/sdp800:/opt/qnx800" \
+  -v "$WORKSPACE_DIR/qnx/dot-qnx:/root/.qnx" \
+  ubuntu:22.04 /opt/qnxsoftwarecenter/qnxsoftwarecenter_clt "$@"

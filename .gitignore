@@ -1,0 +1,38 @@
+# QNX Proprietary Binaries & Toolchain (Do not redistribute per EULA)
+qnx/sdp800/
+qnx/qnxsoftwarecenter/
+*.run
+
+# QNX Licenses & Credentials (Confidential)
+qnx/dot-qnx/
+*.license
+*.key
+
+# Generated VM & Disk Images
+spike/qemu_target/output/
+spike/qemu_target/local/
+*.bin
+*.vmdk
+*.img
+*.iso
+disk-qemu*
+
+# Compiled Binaries & Object Files
+spike/hello_x86_64
+spike/app_test
+*.o
+*.a
+*.so
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+
+# Build and test outputs
+build/
+reports/
+
+# OS & Editor Artifacts
+.DS_Store
+.vscode/
+.idea/

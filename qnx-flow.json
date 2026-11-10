@@ -1,0 +1,15 @@
+{
+  "project_name": "qnx-flow-demo",
+  "target_arch": "x86_64",
+  "sdp_path": "qnx/sdp800",
+  "docker_image": "qnx-dev",
+  "timeout_sec": 25,
+  "cflags": [
+    "-O2",
+    "-Wall",
+    "-Iinclude"
+  ],
+  "tests": [
+    "tests/example_suite.c"
+  ]
+}

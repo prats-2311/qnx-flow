@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+SOURCE_FILE="${1:-spike/hello.c}"
+BINARY_NAME="app_test"
+
+echo "=========================================================="
+echo " [qnx-flow] Step 1: Cross-compiling for QNX 8.0 (x86_64) "
+echo "=========================================================="
+
+docker run --rm --platform linux/amd64 \
+  -v "$WORKSPACE_DIR/qnx/sdp800:/opt/qnx800" \
+  -v "$WORKSPACE_DIR/qnx/dot-qnx:/root/.qnx" \
+  -v "$WORKSPACE_DIR:/workspace" \
+  -w /workspace \
+  qnx-dev bash -c "source /opt/qnx800/qnxsdp-env.sh >/dev/null && qcc -V12.2.0,gcc_ntox86_64 $SOURCE_FILE -o spike/$BINARY_NAME"
+
+echo "Binary compiled successfully:"
+file "$WORKSPACE_DIR/spike/$BINARY_NAME"
+
+echo ""
+echo "=========================================================="
+echo " [qnx-flow] Step 2: Injecting into QNX 8.0 IFS image     "
+echo "=========================================================="
+
+cat << EOF > "$WORKSPACE_DIR/spike/qemu_target/local/snippets/ifs_files.custom"
+app_test = /spike/$BINARY_NAME
+shutdown = sbin/shutdown
+EOF
+
+cat << 'EOF' > "$WORKSPACE_DIR/spike/qemu_target/local/snippets/ifs_start.custom"
+display_msg ">>> [QNX-FLOW] BOOTING QNX 8.0 MICROKERNEL <<<"
+display_msg ">>> [QNX-FLOW] EXECUTION OUTPUT BEGIN <<<"
+/proc/boot/app_test
+display_msg ">>> [QNX-FLOW] EXECUTION OUTPUT END <<<"
+/proc/boot/shutdown -b -S system
+EOF
+
+docker run --rm --platform linux/amd64 \
+  -v "$WORKSPACE_DIR/qnx/sdp800:/opt/qnx800" \
+  -v "$WORKSPACE_DIR/qnx/dot-qnx:/root/.qnx" \
+  -v "$WORKSPACE_DIR/spike:/spike" \
+  -w /spike/qemu_target \
+  qnx-dev bash -c 'source /opt/qnx800/qnxsdp-env.sh >/dev/null && mkqnximage --type=qemu --clean --noprompt --ssh-ident=none >/dev/null'
+
+echo "IFS boot image built successfully."
+
+echo ""
+echo "=========================================================="
+echo " [qnx-flow] Step 3: Booting headless QEMU & running app   "
+echo "=========================================================="
+
+docker run --rm --platform linux/amd64 \
+  -v "$WORKSPACE_DIR/spike:/spike" \
+  -w /spike/qemu_target \
+  qnx-dev bash -c 'timeout 15 qemu-system-x86_64 -m 1024 -smp 2 -cpu max -kernel output/ifs.bin -drive file=output/disk-qemu.vmdk,if=ide,id=drv0 -nographic -monitor none -serial stdio -no-reboot' 2>&1 | grep -A 10 "\[QNX-FLOW\] EXECUTION OUTPUT BEGIN" || true
+
+echo ""
+echo "=========================================================="
+echo " [qnx-flow] Test run complete!                            "
+echo "=========================================================="
+
