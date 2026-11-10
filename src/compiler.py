@@ -28,3 +28,4 @@ def compile_test(workspace_dir: str, source_file: str, output_binary: str, confi
         print(res.stderr, file=sys.stderr)
         return False
     return True
+

@@ -34,3 +34,4 @@ def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxCon
             if "tests" in data:
                 cfg.tests = list(data["tests"])
     return cfg
+

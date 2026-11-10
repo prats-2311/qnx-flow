@@ -39,3 +39,4 @@ def assemble_test_image(workspace_dir: str, binary_path: str, target_dir: str, c
         print(res.stderr, file=sys.stderr)
         return False
     return True
+

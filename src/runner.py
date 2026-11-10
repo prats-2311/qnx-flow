@@ -1,7 +1,7 @@
 import os
 import subprocess
 import re
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 from .config import QnxConfig
 
 def execute_qemu_test(workspace_dir: str, target_dir: str, config: QnxConfig) -> Dict[str, Any]:
@@ -33,9 +33,12 @@ def execute_qemu_test(workspace_dir: str, target_dir: str, config: QnxConfig) ->
     summary = {"total": 0, "passed": 0, "failed": 0}
     raw_lines: List[str] = []
     in_report = False
+    crashed = False
+    crash_reason = ""
 
     test_pattern = re.compile(r'\[QNX-FLOW-TEST\] name="([^"]+)" status=([A-Z]+) cycles=(\d+) us=([0-9.]+)(?: reason="([^"]+)")?')
     summary_pattern = re.compile(r'\[QNX-FLOW-SUMMARY\] total=(\d+) passed=(\d+) failed=(\d+)')
+    crash_pattern = re.compile(r'(Process \d+ \(.*\) terminated (?:SIG[A-Z]+|code \d+)|Memory fault|core dumped|Trap \w+)', re.IGNORECASE)
 
     while True:
         line = proc.stdout.readline()
@@ -44,6 +47,13 @@ def execute_qemu_test(workspace_dir: str, target_dir: str, config: QnxConfig) ->
         if line:
             raw_lines.append(line)
             clean = line.strip()
+
+            # Check for QNX microkernel crash / trap
+            m_crash = crash_pattern.search(clean)
+            if m_crash and not crashed:
+                crashed = True
+                crash_reason = m_crash.group(1)
+
             if "[QNX-FLOW-REPORT-START]" in clean:
                 in_report = True
                 continue
@@ -71,9 +81,23 @@ def execute_qemu_test(workspace_dir: str, target_dir: str, config: QnxConfig) ->
 
     proc.wait()
 
+    # If the process crashed before emitting a complete summary
+    if crashed and summary["total"] == 0:
+        summary["total"] = 1
+        summary["failed"] = 1
+        tests.append({
+            "name": "qnx_microkernel_execution",
+            "status": "FAIL",
+            "cycles": 0,
+            "us": 0.0,
+            "reason": f"Fatal Kernel Trap: {crash_reason}"
+        })
+
     return {
         "tests": tests,
         "summary": summary,
+        "crashed": crashed,
+        "crash_reason": crash_reason,
         "exit_code": proc.returncode,
         "raw_output": "".join(raw_lines)
     }

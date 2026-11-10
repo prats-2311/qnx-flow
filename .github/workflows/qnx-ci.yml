@@ -26,3 +26,4 @@ jobs:
         with:
           name: qnx-junit-report
           path: reports/junit.xml
+

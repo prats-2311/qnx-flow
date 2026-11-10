@@ -48,3 +48,4 @@ int main(void) {
 
     return (suite.failed == 0) ? 0 : 1;
 }
+

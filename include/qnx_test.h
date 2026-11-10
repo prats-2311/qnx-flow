@@ -74,6 +74,36 @@ static inline void qnx_test_end_report(const qnx_test_suite_t *suite) {
     } \
 } while(0)
 
+#define QNX_BENCHMARK(suite, bench_func, iterations, max_mean_us) do { \
+    (suite)->total++; \
+    const char *_bench_name = #bench_func; \
+    const char *_err = NULL; \
+    uint64_t _total_cycles = 0; \
+    for (int _i = 0; _i < (iterations); _i++) { \
+        uint64_t _s = ClockCycles(); \
+        _err = bench_func(); \
+        uint64_t _e = ClockCycles(); \
+        if (_err != NULL) break; \
+        _total_cycles += (_e >= _s) ? (_e - _s) : 0; \
+    } \
+    uint64_t _avg_cycles = _total_cycles / (iterations); \
+    double _avg_us = ((double)_avg_cycles / (double)(suite)->cps) * 1000000.0; \
+    int _ok = (_err == NULL); \
+    if (_ok && (max_mean_us) > 0.0 && _avg_us > (max_mean_us)) { \
+        _ok = 0; \
+        _err = "Mean benchmark latency budget exceeded"; \
+    } \
+    if (_ok) { \
+        (suite)->passed++; \
+        printf("[QNX-FLOW-TEST] name=\"%s_avg%d\" status=PASS cycles=%" PRIu64 " us=%.2f\n", \
+               _bench_name, (iterations), _avg_cycles, _avg_us); \
+    } else { \
+        (suite)->failed++; \
+        printf("[QNX-FLOW-TEST] name=\"%s_avg%d\" status=FAIL cycles=%" PRIu64 " us=%.2f reason=\"%s\"\n", \
+               _bench_name, (iterations), _avg_cycles, _avg_us, _err ? _err : "Assertion failed"); \
+    } \
+} while(0)
+
 #define QNX_ASSERT(cond, msg) do { \
     if (!(cond)) { \
         return (msg); \

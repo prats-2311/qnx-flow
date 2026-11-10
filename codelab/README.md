@@ -160,3 +160,4 @@ You now have a modern, automated DevSecOps pipeline for QNX Neutrino RTOS 8.0. Y
 - Add hardware-in-the-loop (HIL) targets using the Raspberry Pi 4/5 `aarch64le` architecture.
 - Expand your suite with QNX IPC message-passing tests (`MsgSend`, `MsgReceive`).
 - Monitor cycle-accurate latency regressions continuously across team branches.
+

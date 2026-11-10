@@ -12,7 +12,10 @@ To see `qnx-flow` cross-compile, synthesize an IFS image, boot headless QEMU, an
 # 1. Run the live QNX 8.0 microkernel test harness:
 ./qnx-flow test --junit reports/junit.xml
 
-# 2. Run the 50-case real-time benchmark evaluation:
+# 2. Run the QNX microkernel IPC & latency benchmark (MsgSend/MsgReply/MsgSendPulse):
+./qnx-flow bench
+
+# 3. Run the 50-case real-time benchmark evaluation:
 ./eval/run_eval.py
 ```
 
@@ -48,3 +51,4 @@ From our committed evaluation across 50 real-time workload cases ([`eval/results
 - **Default Target Architecture:** Configured for `x86_64` under headless QEMU. Support for `aarch64le` cross-compilation is built into `qcc` flags (`-V12.2.0,gcc_ntoaarch64le`).
 - **Telemetry Transport:** Telemetry uses COM1 virtual serial (`-serial stdio`) rather than a virtual NIC / SSH daemon to guarantee <1 second startup times and avoid host TAP/TUN networking privileges.
 - **Redistribution Compliance:** In accordance with the QNX Everywhere non-commercial EULA, proprietary QNX SDP binaries and headers are not bundled directly in this repository; they are mounted dynamically via local SDP installation or container volume.
+

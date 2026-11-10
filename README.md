@@ -83,6 +83,18 @@ This generates `qnx-flow.json` and a starter test suite under `tests/`.
 ./qnx-flow test --junit reports/junit.xml
 ```
 
+### 4. Running QNX Microkernel IPC Benchmarks
+Measure synchronous message-passing (`MsgSend` -> `MsgReceive` -> `MsgReply`) and non-blocking pulse dispatch latency in hardware cycles:
+```bash
+./qnx-flow bench
+```
+
+### 5. Interactive Watch Mode (Inner-Loop)
+Watch local C source and header files and automatically re-run tests in headless QEMU on every save (`Cmd+S` / `Ctrl+S`):
+```bash
+./qnx-flow watch
+```
+
 **Terminal Output:**
 ```text
 ====================================================================
@@ -168,3 +180,4 @@ In accordance with Hackathon Rule § Requirements (field 29221): This project le
 
 This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.  
 *Note: QNX SDP 8.0, Neutrino RTOS, and related QNX binaries are proprietary technologies of BlackBerry Limited and are governed by the QNX Everywhere Non-Commercial License.*
+

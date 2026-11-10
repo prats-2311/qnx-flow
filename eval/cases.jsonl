@@ -48,3 +48,4 @@
 {"id": 48, "name": "signal_handler_return_path", "category": "signals", "budget_us": 60.0, "expected_regression": false}
 {"id": 49, "name": "posix_mq_send_nonblock", "category": "ipc", "budget_us": 130.0, "expected_regression": false}
 {"id": 50, "name": "posix_mq_receive_nonblock", "category": "ipc", "budget_us": 125.0, "expected_regression": false}
+
