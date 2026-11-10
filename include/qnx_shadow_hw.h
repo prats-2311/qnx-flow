@@ -83,3 +83,4 @@ static inline int qnx_shadow_imu_poll(qnx_shadow_imu_sample_t *imu, uint32_t ste
 #endif
 
 #endif /* QNX_SHADOW_HW_H */
+

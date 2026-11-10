@@ -32,6 +32,9 @@ __pycache__/
 build/
 reports/
 
+# Nested independent port repositories
+ports/
+
 # OS & Editor Artifacts
 .DS_Store
 .vscode/
