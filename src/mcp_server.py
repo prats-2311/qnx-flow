@@ -332,3 +332,4 @@ def run_mcp_server(workspace: str):
                     "id": msg_id,
                     "error": {"code": -32601, "message": f"Method not found: {method}"}
                 })
+

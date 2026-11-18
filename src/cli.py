@@ -7,7 +7,7 @@ from .config import load_config, QnxConfig
 from .compiler import compile_test
 from .image import assemble_test_image
 from .runner import execute_qemu_test
-from .reporter import print_terminal_report, export_junit_xml, export_github_summary
+from .reporter import print_terminal_report, export_junit_xml, export_github_summary, export_html_report
 
 def cmd_init(args, workspace: str):
     config_path = os.path.join(workspace, "qnx-flow.json")
@@ -29,7 +29,45 @@ def cmd_init(args, workspace: str):
 
     os.makedirs(os.path.join(workspace, "tests"), exist_ok=True)
     os.makedirs(os.path.join(workspace, "include"), exist_ok=True)
-    print(f"[qnx-flow] Initialized project with qnx-flow.json")
+
+    # Generate .vscode/tasks.json for seamless VS Code integration
+    vscode_dir = os.path.join(workspace, ".vscode")
+    os.makedirs(vscode_dir, exist_ok=True)
+    tasks_config = {
+        "version": "2.0.0",
+        "tasks": [
+            {
+                "label": "QNX Flow: Test",
+                "type": "shell",
+                "command": "./qnx-flow test --junit reports/junit.xml --html reports/report.html",
+                "group": {"kind": "test", "isDefault": True},
+                "problemMatcher": []
+            },
+            {
+                "label": "QNX Flow: Benchmark Microkernel IPC",
+                "type": "shell",
+                "command": "./qnx-flow bench",
+                "group": "test",
+                "problemMatcher": []
+            },
+            {
+                "label": "QNX Flow: Watch Mode",
+                "type": "shell",
+                "command": "./qnx-flow watch",
+                "problemMatcher": []
+            },
+            {
+                "label": "QNX Flow: MCP Server",
+                "type": "shell",
+                "command": "./qnx-flow mcp",
+                "problemMatcher": []
+            }
+        ]
+    }
+    with open(os.path.join(vscode_dir, "tasks.json"), "w", encoding="utf-8") as f:
+        json.dump(tasks_config, f, indent=2)
+
+    print(f"[qnx-flow] Initialized project with qnx-flow.json and .vscode/tasks.json")
     return 0
 
 def cmd_build(args, workspace: str):
@@ -47,7 +85,7 @@ def cmd_build(args, workspace: str):
             
     return 0 if success else 1
 
-def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path: str = None, markdown_path: str = None, quiet: bool = False):
+def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path: str = None, markdown_path: str = None, html_path: str = None, quiet: bool = False):
     os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
     bin_name = "test_runner"
     out_bin = os.path.join("build", bin_name)
@@ -74,6 +112,9 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
         export_junit_xml(report, os.path.join(workspace, junit_path))
         print(f"[qnx-flow] JUnit XML report written to: {junit_path}")
 
+    if html_path:
+        export_html_report(report, os.path.join(workspace, html_path))
+
     # Export GitHub Step Summary if in CI or explicitly requested
     export_github_summary(report, os.path.join(workspace, markdown_path) if markdown_path else None)
 
@@ -82,15 +123,17 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
 def cmd_test(args, workspace: str):
     cfg = load_config(workspace, args.config)
     test_src = args.suite or (cfg.tests[0] if cfg.tests else "tests/example_suite.c")
-    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+    html_out = getattr(args, "html", None)
+    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, html_path=html_out)
     summary = report.get("summary", {})
     return 0 if (summary.get("failed", 0) == 0 and summary.get("total", 0) > 0) else 1
 
 def cmd_bench(args, workspace: str):
     cfg = load_config(workspace, args.config)
     bench_src = args.suite or "tests/ipc_benchmark.c"
+    html_out = getattr(args, "html", None)
     print(f"[qnx-flow] Running QNX Neutrino Microkernel IPC & Latency Benchmark...")
-    report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown)
+    report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown, html_path=html_out)
     summary = report.get("summary", {})
     return 0 if (summary.get("failed", 0) == 0 and summary.get("total", 0) > 0) else 1
 
@@ -192,6 +235,20 @@ def cmd_watch(args, workspace: str):
         return 0
 
 def cmd_mcp(args, workspace: str):
+    if getattr(args, "config", False):
+        exe_path = os.path.abspath(os.path.join(workspace, "qnx-flow"))
+        mcp_cfg = {
+            "mcpServers": {
+                "qnx-flow": {
+                    "command": exe_path,
+                    "args": ["mcp"]
+                }
+            }
+        }
+        print("\n=== Drop-in MCP Configuration for Claude Code, Cursor, Windsurf, & Antigravity ===")
+        print(json.dumps(mcp_cfg, indent=2))
+        print("\nAdd this block to your claude_desktop_config.json or .cursor/mcp.json.\n")
+        return 0
     from .mcp_server import run_mcp_server
     run_mcp_server(workspace)
     return 0
@@ -216,12 +273,14 @@ def main():
     p_test.add_argument("--suite", "-s", help="Path to test source file (overrides qnx-flow.json)")
     p_test.add_argument("--junit", "-j", help="Path to export JUnit XML report (e.g., reports/junit.xml)")
     p_test.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
+    p_test.add_argument("--html", "-H", help="Path to export interactive HTML dashboard (e.g., reports/report.html)")
 
     # bench
     p_bench = subparsers.add_parser("bench", help="Run QNX microkernel IPC & latency benchmarks")
     p_bench.add_argument("--suite", "-s", help="Path to benchmark file (default: tests/ipc_benchmark.c)")
     p_bench.add_argument("--junit", "-j", help="Path to export JUnit XML report")
     p_bench.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
+    p_bench.add_argument("--html", "-H", help="Path to export interactive HTML dashboard")
 
     # shadow
     p_shadow = subparsers.add_parser("shadow", help="Run differential shadow benchmark comparing baseline vs candidate")
@@ -233,9 +292,11 @@ def main():
     p_watch.add_argument("--suite", "-s", help="Path to test source file")
     p_watch.add_argument("--junit", "-j", help="Path to export JUnit XML report")
     p_watch.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
+    p_watch.add_argument("--html", "-H", help="Path to export interactive HTML dashboard")
 
     # mcp
     p_mcp = subparsers.add_parser("mcp", help="Run Model Context Protocol (MCP) server for AI coding agents")
+    p_mcp.add_argument("--config", action="store_true", help="Print drop-in MCP JSON configuration for Claude Code, Cursor, & Antigravity")
 
     args = parser.parse_args()
     if not args.command:
