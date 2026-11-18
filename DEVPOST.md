@@ -48,7 +48,7 @@ We evaluated `qnx-flow` across **50 real-time workload test cases** (spanning IP
 All benchmark data and the evaluation runner are committed under [`eval/`](eval/).
 
 #### How We Built It
-`qnx-flow` was built in Python 3 with zero third-party dependencies to run seamlessly across developer workstations (macOS Apple Silicon, Linux, Windows) and standard cloud GitHub runners via Docker. The target assertion framework is a lightweight, zero-overhead C header.
+`qnx-flow` was built in Python 3 with zero third-party dependencies to run seamlessly across developer workstations (macOS Apple Silicon, Linux, Windows) and standard cloud GitHub runners via Docker. The target assertion framework is a lightweight, zero-overhead C header. It also features a native Model Context Protocol (MCP) server over stdio (`./qnx-flow mcp`), enabling AI coding assistants (Claude Code, Cursor, Antigravity) to cross-compile, boot, test, and profile QNX microkernel code directly from chat.
 
 #### What's Next
 Adding hardware-in-the-loop (HIL) automated flashing runners for Raspberry Pi 4/5 targets, and expanded tracing integration with QNX `tracelogger`.
@@ -56,7 +56,7 @@ Adding hardware-in-the-loop (HIL) automated flashing runners for Raspberry Pi 4/
 ---
 
 ### Built With
-`qcc`, `mkifs`, `mkqnximage`, `qnx-everywhere`, `qnx-sdp-8.0`, `neutrino-rtos`, `qemu`, `github-actions`, `c`, `python`
+`qcc`, `mkifs`, `mkqnximage`, `qnx-everywhere`, `qnx-sdp-8.0`, `neutrino-rtos`, `qemu`, `github-actions`, `model-context-protocol`, `mcp`, `c`, `python`
 
 ---
 

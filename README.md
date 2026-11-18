@@ -107,6 +107,32 @@ Watch local C source and header files and automatically re-run tests in headless
 ./qnx-flow watch
 ```
 
+### 8. Model Context Protocol (MCP) Server for AI Coding Agents
+`qnx-flow` includes a native **Model Context Protocol (MCP)** server over stdio, allowing AI coding assistants (Claude Code, Cursor, Antigravity, VS Code) to cross-compile, boot, test, and profile QNX microkernel code directly from chat:
+
+```bash
+./qnx-flow mcp
+```
+
+**Add to your MCP Configuration (`claude_desktop_config.json` or Cursor/Antigravity):**
+```json
+{
+  "mcpServers": {
+    "qnx-flow": {
+      "command": "/path/to/qnx-flow",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Exposed MCP Tools:**
+* `qnx_build`: Cross-compile C/C++ source code with SDP 8.0 `qcc`.
+* `qnx_run_tests`: Synthesize micro-IFS, boot headless QEMU, run assertions, and trap kernel faults.
+* `qnx_benchmark_latency`: Measure microkernel `MsgSend` / `MsgReceive` latency in microseconds.
+* `qnx_shadow_test`: Run automotive CAN (`0x120`/`0x130`/`0x140`) & IMU shadow tests in virtual memory.
+* `qnx_system_info`: Inspect QNX SDP 8.0 toolchain and environment configuration.
+
 **Terminal Output:**
 ```text
 ====================================================================

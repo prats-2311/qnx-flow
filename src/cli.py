@@ -191,6 +191,11 @@ def cmd_watch(args, workspace: str):
         print("\n[qnx-flow-watch] Stopped watching.")
         return 0
 
+def cmd_mcp(args, workspace: str):
+    from .mcp_server import run_mcp_server
+    run_mcp_server(workspace)
+    return 0
+
 def main():
     parser = argparse.ArgumentParser(
         prog="qnx-flow",
@@ -229,6 +234,9 @@ def main():
     p_watch.add_argument("--junit", "-j", help="Path to export JUnit XML report")
     p_watch.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
 
+    # mcp
+    p_mcp = subparsers.add_parser("mcp", help="Run Model Context Protocol (MCP) server for AI coding agents")
+
     args = parser.parse_args()
     if not args.command:
         parser.print_help()
@@ -248,6 +256,8 @@ def main():
         sys.exit(cmd_shadow(args, workspace))
     elif args.command == "watch":
         sys.exit(cmd_watch(args, workspace))
+    elif args.command == "mcp":
+        sys.exit(cmd_mcp(args, workspace))
     else:
         parser.print_help()
         sys.exit(1)

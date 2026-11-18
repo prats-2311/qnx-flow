@@ -18,7 +18,10 @@ To see `qnx-flow` cross-compile, synthesize an IFS image, boot headless QEMU, an
 # 3. Run the Differential Shadow Benchmark (Baseline vs Candidate Shadow Clones):
 ./qnx-flow shadow
 
-# 4. Run the 50-case real-time benchmark evaluation:
+# 4. Verify Model Context Protocol (MCP) server for AI coding agents:
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./qnx-flow mcp
+
+# 5. Run the 50-case real-time benchmark evaluation:
 ./eval/run_eval.py
 ```
 
@@ -33,7 +36,7 @@ Expected result: Complete QNX microkernel boot in **<12 seconds**, passing tests
 | **1. Technological Implementation (Tie-Breaker)** | "Does the code reflect real engineering effort and a working, non-trivial implementation that genuinely builds for or runs on QNX?" | - [`src/compiler.py`](src/compiler.py#L10)<br>- [`src/image.py`](src/image.py#L12)<br>- [`include/qnx_test.h`](include/qnx_test.h#L30)<br>- [`src/runner.py`](src/runner.py#L15) | - Cross-compiles with QNX SDP 8.0 `qcc` (`-V12.2.0,gcc_ntox86_64`)<br>- Dynamic linking against `/usr/lib/ldqnx-64.so.2`<br>- Automatic `mkifs` / `mkqnximage` synthesis<br>- Live headless QEMU execution of QNX Neutrino microkernel (`procnto-smp-instr`) |
 | **2. Design** | "Does the project deliver a complete, coherent product experience not just a technical proof of concept?" | - [`qnx-flow`](qnx-flow)<br>- [`src/cli.py`](src/cli.py)<br>- [`action.yml`](action.yml)<br>- [`.github/workflows/qnx-ci.yml`](.github/workflows/qnx-ci.yml) | - Unified CLI with subcommands: `init`, `build`, `test`<br>- Drop-in 3-line GitHub Action for cloud CI<br>- Color-coded terminal summaries with cycle counts<br>- Native JUnit XML export for GitHub UI integration |
 | **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`include/qnx_test.h`](include/qnx_test.h#L52)<br>- [`tests/example_suite.c`](tests/example_suite.c#L35)<br>- [`eval/results.json`](eval/results.json) | - Solves the critical gap of automated CI for QNX Everywhere developers<br>- Catches microsecond timing regressions before code merges to production vehicles / medical devices |
-| **4. Innovation & AI Creativity** | "Creative, non-obvious use of QNX... genuine understanding of problem space" | - [`action.yml`](action.yml)<br>- [`codelab/README.md`](codelab/README.md) | - Innovation Move 3 (Borrowed discipline): Bringing modern cloud-native inner-loop developer tooling (`cargo watch` / GitHub Actions) to microkernel RTOS |
+| **4. Innovation & AI Creativity** | "Creative, non-obvious use of QNX... genuine understanding of problem space" | - [`src/mcp_server.py`](src/mcp_server.py)<br>- [`action.yml`](action.yml)<br>- [`codelab/README.md`](codelab/README.md) | - **World's first QNX 8.0 Model Context Protocol (MCP) Server** enabling AI coding agents (Claude Code, Cursor, Antigravity) to cross-compile, boot, test, and profile QNX microkernel code directly from chat.<br>- Innovation Move 3 (Borrowed discipline): Bringing modern cloud-native inner-loop developer tooling (`cargo watch` / GitHub Actions) to microkernel RTOS |
 
 ---
 
