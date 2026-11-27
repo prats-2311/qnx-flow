@@ -31,6 +31,7 @@ __pycache__/
 # Build and test outputs
 build/
 reports/
+!examples/reports/
 
 # Nested independent port repositories
 ports/

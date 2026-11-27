@@ -210,6 +210,21 @@ def cmd_bench(args, workspace: str):
 V2_TAIL_RULE = {"q": 0.95, "threshold": 0.25, "alpha": 0.01, "min_n": 100}
 
 
+def build_ab_payload(report, tail=None, require_os=False):
+    ab_samples = report.get("ab_samples", {})
+    verdicts = verdicts_from_samples(ab_samples, tail=tail)
+    failures = agent_failures(report, expected_cases=len(ab_samples), require_os=require_os)
+    ok = ab_passed(report, report.get("exit_code", 1), verdicts) and len(failures) == 0
+    exit_code = 0 if ok else 1
+
+    return {
+        "verdicts": verdicts,
+        "agent": report.get("agent", {}),
+        "agent_failures": failures,
+        "exit_code": exit_code,
+    }
+
+
 def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool = False, native=None, tail=None):
     os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
     out_bin = os.path.join("build", "test_runner")
@@ -251,18 +266,7 @@ def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool 
                 print("[qnx-flow] Step 3/3: Booting headless QEMU & running same-boot A/B suite...")
             report = execute_qemu_test(workspace, target_dir, cfg, native=use_native)
 
-    ab_samples = report.get("ab_samples", {})
-    verdicts = verdicts_from_samples(ab_samples, tail=tail)
-    failures = agent_failures(report, expected_cases=len(ab_samples), require_os=True)
-    ok = ab_passed(report, report.get("exit_code", 1), verdicts) and len(failures) == 0
-    exit_code = 0 if ok else 1
-
-    payload = {
-        "verdicts": verdicts,
-        "agent": report.get("agent", {}),
-        "agent_failures": failures,
-        "exit_code": exit_code,
-    }
+    payload = build_ab_payload(report, tail=tail, require_os=True)
     return payload, report
 
 

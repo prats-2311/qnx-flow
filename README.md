@@ -7,6 +7,8 @@
 [![GitHub Action](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF.svg)](https://github.com/features/actions)
 [![License](https://img.shields.io/badge/License-Apache_2.0-orange.svg)](LICENSE)
 
+> **See it without QNX:** Inspect the committed terminal reports in [`examples/reports/`](examples/reports/) ([`steer_by_wire.txt`](examples/reports/steer_by_wire.txt), [`fixed.txt`](examples/reports/fixed.txt)), re-render them from the raw serial logs ([`examples/logs/2026-11-27-tcg.log`](examples/logs/2026-11-27-tcg.log), [`examples/logs/fixed/2026-11-27-tcg.log`](examples/logs/fixed/2026-11-27-tcg.log)) with `python3 examples/render_log.py`, and run the host suite with `python3 -m unittest discover -s tests/host`.
+
 ---
 
 ## The Problem

@@ -1,0 +1,14 @@
+
+============================================================================================
+                     QNX-FLOW SAME-BOOT A/B REGRESSION REPORT
+============================================================================================
+ CASE                         | A (old) (µs)   | B (new) (µs)   | RATIO   | P-VALUE   | VERDICT
+--------------------------------------------------------------------------------------------
+ steer_ctl_same               | 15.30          | 15.34          | 1.00x   | 5.16e-01  | PAR
+ steer_refactor_semaphore     | 15.36          | 199.17         | 12.96x  | 1.41e-14  | REGRESSION
+--------------------------------------------------------------------------------------------
+ PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster
+ AGENT CHECK: OK (policy=FIFO prio=60 reporter=10 runmask=0x1 resmgr=/dev/qnxflow batches=2)
+ OVERALL EXIT CODE: 1
+============================================================================================
+

@@ -4,6 +4,23 @@ Welcome, QNX Hackathon Judges. This document points directly to the files and co
 
 ---
 
+## QNX evidence in 30 seconds
+
+Follow this 90-second path using the committed serial logs and pre-rendered reports:
+
+1. **Raw QNX kernel & agent proof lines** (`examples/logs/2026-11-27-tcg.log`, lines 21–23):
+   - Line 21: `[QNX-FLOW-AGENT] measure_policy=FIFO measure_prio=60 reporter_prio=10 runmask=0x1` (`SCHED_FIFO` priority `60`, reporter priority `10`, CPU 0 pinned)
+   - Line 22: `[QNX-FLOW-AGENT] resmgr=/dev/qnxflow resmgr_read_ok=1` (`/dev/qnxflow` resource manager dispatch active)
+   - Line 23: `[QNX-FLOW-AGENT] msgsend_batches=2 cps=1003554025` (`MsgSend` sample batches + `SYSPAGE_ENTRY(qtime)->cycles_per_sec`)
+2. **Pre-rendered regression report** ([`examples/reports/steer_by_wire.txt`](examples/reports/steer_by_wire.txt)): shows `12.96x` `REGRESSION` (`steer_refactor_semaphore`, QEMU (emulated)), `AGENT CHECK: OK`, `OVERALL EXIT CODE: 1`. Re-render locally: `python3 examples/render_log.py examples/logs/2026-11-27-tcg.log`.
+3. **Pre-rendered fixed report** ([`examples/reports/fixed.txt`](examples/reports/fixed.txt)): shows `PAR`, `AGENT CHECK: OK`, `OVERALL EXIT CODE: 0`. Re-render locally: `python3 examples/render_log.py examples/logs/fixed/2026-11-27-tcg.log`.
+4. **In-guest C harness** ([`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)): inspect the `SCHED_FIFO`, `_NTO_TCTL_RUNMASK`, `ChannelCreate`/`MsgSend`/`MsgReply`, `/dev/qnxflow` resource manager, `uname()`, and `ClockCycles()` agent implementation directly.
+5. **Host verification suite**: run `python3 -m unittest discover -s tests/host` (no SDP or Docker required).
+
+Re-running on QNX needs a licensed SDP 8.0 plus Docker (§ 1).
+
+---
+
 ## 1. Verification Commands
 
 Assuming Docker (`qnx-dev` built from [`qnx/Dockerfile`](qnx/Dockerfile)) and a licensed local QNX SDP 8.0 tree at `qnx/sdp800` (with credentials in `qnx/dot-qnx`), or a host with QNX SDP sourced on `PATH`:
