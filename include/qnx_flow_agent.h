@@ -197,24 +197,24 @@ static void *_qnx_flow_resmgr_thread(void *arg) {
     resmgr_attr.msg_max_size = 2048;
 
     rctx->resmgr_id = resmgr_attach(
-        rctx->dpp, &resmgr_attr, QNX_FLOW_RESMGR_PATH, _FTYPE_ANY, 0,
+        rctx->dpp, &resmgr_attr, QNX_FLOW_RESMGR_PATH, _FTYPE_ANY, _RESMGR_FLAG_SELF,
         &connect_funcs, &io_funcs, &attr
     );
     rctx->stop_pulse_code = pulse_attach(
         rctx->dpp, MSG_FLAG_ALLOC_PULSE, 0, _qnx_flow_stop_pulse_cb, rctx
     );
 
+    dispatch_context_t *ctp = NULL;
+    if (rctx->resmgr_id >= 0) {
+        ctp = dispatch_context_alloc(rctx->dpp);
+    }
+
     pthread_mutex_lock(&rctx->ready_lock);
-    rctx->ready = (rctx->resmgr_id >= 0) ? 1 : -1;
+    rctx->ready = (rctx->resmgr_id >= 0 && ctp != NULL) ? 1 : -1;
     pthread_cond_signal(&rctx->ready_cond);
     pthread_mutex_unlock(&rctx->ready_lock);
 
-    if (rctx->resmgr_id < 0) {
-        return NULL;
-    }
-
-    dispatch_context_t *ctp = dispatch_context_alloc(rctx->dpp);
-    if (!ctp) {
+    if (rctx->resmgr_id < 0 || ctp == NULL) {
         return NULL;
     }
 
