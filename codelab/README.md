@@ -52,7 +52,7 @@ Actual captured output (QEMU (emulated)):
 ====================================================================
  TEST NAME                        | STATUS   | CYCLES     | LATENCY
 --------------------------------------------------------------------
- test_smoke_pid                   | PASS     | 84,458     | 85.04 µs
+ test_smoke_pid                   | PASS     | 95,833     | 95.56 µs
 --------------------------------------------------------------------
  OVERALL: ALL 1 TESTS PASSED
 ====================================================================
@@ -102,11 +102,12 @@ Actual captured output (QEMU (emulated), exits `1` due to `my_regression`):
 ============================================================================================
                      QNX-FLOW SAME-BOOT A/B REGRESSION REPORT
 ============================================================================================
- CASE                         | MEDIAN A (µs)  | MEDIAN B (µs)  | RATIO   | P-VALUE   | VERDICT
+ CASE                         | A (old) (µs)   | B (new) (µs)   | RATIO   | P-VALUE   | VERDICT
 --------------------------------------------------------------------------------------------
- my_par_control               | 61.93          | 61.91          | 1.00x   | 6.40e-01  | PAR
- my_regression                | 61.40          | 77.41          | 1.26x   | 1.36e-11  | REGRESSION
+ my_par_control               | 60.68          | 60.32          | 0.99x   | 3.58e-01  | PAR
+ my_regression                | 61.10          | 76.39          | 1.25x   | 3.76e-12  | REGRESSION
 --------------------------------------------------------------------------------------------
+ PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster
  AGENT CHECK: OK (policy=FIFO prio=60 reporter=10 runmask=0x1 resmgr=/dev/qnxflow batches=2)
  OVERALL EXIT CODE: 1
 ============================================================================================
@@ -118,10 +119,10 @@ Actual captured output (QEMU (emulated), exits `1` due to `my_regression`):
 
 ## Step 4: Run the steer-by-wire demo and read the verdict table
 
-[`examples/steer_by_wire_ab.c`](../examples/steer_by_wire_ab.c) demonstrates a real-time priority-inversion bug pinned to CPU 0 (`_NTO_TCTL_RUNMASK` = `0x1`):
-- **Priority 60 (measured):** steering control reads/updates shared torque state.
+[`examples/steer_by_wire_ab.c`](../examples/steer_by_wire_ab.c) uses `QNX_AB_CASE_HOOKS` to isolate only the steering thread's lock wait pinned to CPU 0 (`_NTO_TCTL_RUNMASK_GET_AND_SET` read-back `0x1`):
+- **Priority 60 (measured):** steering control updates shared torque state.
 - **Priority 10 (low):** diagnostics logger holds the torque lock across its snapshot.
-- **Priority 30 (medium):** **simulated CAN burst** load (no physical CAN bus).
+- **Priority 30 (medium):** **simulated CAN burst** load (runs on every call in both arms; no physical CAN bus).
 
 ```bash
 ./qnx-flow ab --suite examples/steer_by_wire_ab.c
@@ -133,19 +134,18 @@ Actual captured output (QEMU (emulated)):
 ============================================================================================
                      QNX-FLOW SAME-BOOT A/B REGRESSION REPORT
 ============================================================================================
- CASE                         | MEDIAN A (µs)  | MEDIAN B (µs)  | RATIO   | P-VALUE   | VERDICT
+ CASE                         | A (old) (µs)   | B (new) (µs)   | RATIO   | P-VALUE   | VERDICT
 --------------------------------------------------------------------------------------------
- steer_ctl_same               | 54.89          | 54.93          | 1.00x   | 8.44e-01  | PAR
- steer_refactor_semaphore     | 58.33          | 271.53         | 4.66x   | 2.52e-13  | REGRESSION
+ steer_ctl_same               | 15.59          | 15.54          | 1.00x   | 2.36e-01  | PAR
+ steer_refactor_semaphore     | 15.73          | 200.97         | 12.77x  | 1.42e-14  | REGRESSION
 --------------------------------------------------------------------------------------------
+ PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster
  AGENT CHECK: OK (policy=FIFO prio=60 reporter=10 runmask=0x1 resmgr=/dev/qnxflow batches=2)
  OVERALL EXIT CODE: 1
 ============================================================================================
 ```
 
-Why the two verdicts differ:
-- **`steer_ctl_same` (`PAR`):** Baseline and candidate both protect shared torque state with a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`). When priority-60 steering blocks on the mutex, QNX boosts the priority-10 logger above the priority-30 simulated CAN burst so the logger unlocks immediately.
-- **`steer_refactor_semaphore` (`REGRESSION`):** Swapping the mutex for an unnamed `sem_t` drops priority inheritance (semaphores have no owner). The priority-30 simulated CAN burst preempts the priority-10 logger while it holds the semaphore, blocking priority-60 steering across the burst.
+Why the two verdicts differ: with the mutex, priority inheritance boosts the logger above the CAN load; with the semaphore, the CAN load runs first.
 
 ---
 
@@ -215,16 +215,17 @@ Run with `--tail` (`q=0.95`, `threshold=0.25`, `alpha=0.01`, `min_n=100`):
 ./qnx-flow ab --suite tests/my_tail_case.c --tail
 ```
 
-Actual captured output (QEMU (emulated), median stays near `1.02x` while the p95 `TAIL RATIO` reaches `2.53x` `TAIL_REGRESSION`, flipping the combined verdict to `REGRESSION` and exiting `1`):
+Actual captured output (QEMU (emulated), median stays at `1.00x` while the p95 `TAIL RATIO` reaches `2.68x` `TAIL_REGRESSION`, flipping the combined verdict to `REGRESSION` and exiting `1`):
 
 ```text
 ==================================================================================================================
                      QNX-FLOW SAME-BOOT A/B REGRESSION REPORT
 ==================================================================================================================
- CASE                     | MEDIAN A (µs) | MEDIAN B (µs) | RATIO   | P-VALUE   | TAIL RATIO | TAIL            | VERDICT
+ CASE                     | A (old) (µs)  | B (new) (µs)  | RATIO   | P-VALUE   | TAIL RATIO | TAIL            | VERDICT
 ------------------------------------------------------------------------------------------------------------------
- my_tail_10pct            | 63.95         | 65.00         | 1.02x   | 1.01e-01  | 2.53x      | TAIL_REGRESSION | REGRESSION
+ my_tail_10pct            | 62.42         | 62.42         | 1.00x   | 7.81e-02  | 2.68x      | TAIL_REGRESSION | REGRESSION
 ------------------------------------------------------------------------------------------------------------------
+ PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster
  AGENT CHECK: OK (policy=FIFO prio=60 reporter=10 runmask=0x1 resmgr=/dev/qnxflow batches=1)
  OVERALL EXIT CODE: 1
 ==================================================================================================================
