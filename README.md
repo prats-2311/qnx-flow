@@ -19,13 +19,13 @@
 
 ## What `qnx-flow` Does
 
-**`qnx-flow`** wraps the QNX SDP 8.0 toolchain into a single CLI and GitHub Action definition:
+**`qnx-flow`** wraps QNX SDP 8.0 cross-compilation, IFS boot-image synthesis, and headless QEMU execution into a single CLI, stdio MCP server, and CI-gateable A/B timing harness:
 
 1. **Cross-compiles** C/C++ test suites targeting QNX 8.0 (`qcc`: `x86_64` verified end to end; `aarch64le` verified under QEMU TCG (emulated), smoke suite).
 2. **Synthesizes** a QNX Image File System (**IFS**) using `mkqnximage` with `/proc/boot/ifs_start.custom` hooks that launch the test binary and call `/proc/boot/shutdown -f -S reboot` (paired with QEMU `-no-reboot`).
 3. **Boots** headless QEMU (`qemu-system-x86_64` for `x86_64`; `qemu-system-aarch64 -machine virt -cpu cortex-a57` under TCG for `aarch64le`) without interactive prompts and captures virtual serial (`COM1`) output. HVF on Apple Silicon does not boot `aarch64le` (GIC issue; see [`spikes/hvf-aarch64.md`](spikes/hvf-aarch64.md)), and KVM (`--accel kvm`) is `x86_64`-only in this tool.
-4. **Measures** cycle counts and QEMU (emulated) microsecond durations inside the guest using QNX `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` via [`include/qnx_test.h`](include/qnx_test.h).
-5. **Exports** terminal summaries, JUnit XML (`--junit`), GitHub Step Summary Markdown (`--markdown` or `$GITHUB_STEP_SUMMARY`), and HTML reports (`--html`).
+4. **Measures & compares** cycle counts and QEMU (emulated) microsecond durations inside the guest using `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` via [`include/qnx_test.h`](include/qnx_test.h) (`test` / `bench`) and [`include/qnx_flow_agent.h`](include/qnx_flow_agent.h) (`ab`, including `QNX_AB_CASE_HOOKS`).
+5. **Exports & gates** with identical verdict JSON from `ab --json` and `qnx_ab_compare` (MCP), readable A/B terminal tables (`A (old)` / `B (new)`), JUnit XML (`--junit`), Markdown (`--markdown` / `$GITHUB_STEP_SUMMARY`), and HTML (`--html`); any CI job can gate on the exit code.
 
 ---
 
@@ -88,10 +88,10 @@ Measure `MsgSend` -> `MsgReceive` -> `MsgReply` and `MsgSendPulse` latencies ins
 
 ### 5. Same-Boot Interleaved A/B Comparison (`qnx-flow ab`) & Steer-by-Wire Demo
 Compare a baseline function and a candidate function in **one QNX boot** using the in-guest agent ([`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)):
-1. **Measurement thread:** Created with `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, and pinned to CPU 0 via `ThreadCtl`. Runs one discarded warm-up pair, then interleaved AB / BA pairs timed with `ClockCycles()` (printing stays out of the timed loop). Cases with per-call setup/teardown use `QNX_AB_CASE_HOOKS(suite, name, setup_fn, base_fn, cand_fn, teardown_fn, pairs)` so `setup_fn` and `teardown_fn` execute outside the `ClockCycles()` window around each call. Actual policy and priority are read back via `pthread_getschedparam()`.
+1. **Measurement thread:** Created with `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, and pinned to CPU 0 and read back from the kernel via `ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET, ...)`. Runs one discarded warm-up pair, then interleaved AB / BA pairs timed with `ClockCycles()` (printing stays out of the timed loop). Cases with per-call setup/teardown use `QNX_AB_CASE_HOOKS(suite, name, setup_fn, base_fn, cand_fn, teardown_fn, pairs)` so `setup_fn` and `teardown_fn` execute outside the `ClockCycles()` window around each call. Actual policy and priority are read back via `pthread_getschedparam()`.
 2. **Message passing:** After each case, the measurement thread sends the case index over `ChannelCreate` / `ConnectAttach` / `MsgSend` to a lower-priority reporter thread (`priority 10`), separating measurement from serial printing.
 3. **Resource manager:** A dispatch thread attaches `/dev/qnxflow` (`resmgr_attach` with `_RESMGR_FLAG_SELF` plus `iofunc`) exposing live status text; `qnx_flow_run` opens and reads `/dev/qnxflow` after the run and reports `resmgr_read_ok=1`.
-4. **Host-side decision rules & runtime sidecar:** The host parses raw cycle samples (`[QNX-FLOW-AB-SAMPLES]`) and agent proof lines (`[QNX-FLOW-AGENT]`), then runs the two-sided Mann-Whitney U median rule (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) in [`src/abstats.py`](src/abstats.py) / [`src/abharness.py`](src/abharness.py). Passing `--tail` adds the exact binomial + `p95` tail rule (`q = 0.95`, `threshold = 0.25`, `alpha = 0.01`, `min_n = 100`). Passing `--save-log <path>` records the raw serial log alongside `<path>.env.json` (capture-time `accel`, `qemu_argv`, `git_commit`, `suite`, `timestamp`). `--accel kvm` is supported in CLI/config, not yet measured (every timing below is **QEMU (emulated)**):
+4. **Host-side decision rules & runtime sidecar:** The host parses raw cycle samples (`[QNX-FLOW-AB-SAMPLES]`) and agent proof lines (`[QNX-FLOW-AGENT]`), fails the run unless the agent reports `FIFO`/`60`, mask `0x1`, one `MsgSend` per case, and a working `/dev/qnxflow`, and runs the two-sided Mann-Whitney U median rule (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) in [`src/abstats.py`](src/abstats.py) / [`src/abharness.py`](src/abharness.py). Passing `--tail` adds the exact binomial + `p95` tail rule (`q = 0.95`, `threshold = 0.25`, `alpha = 0.01`, `min_n = 100`). Passing `--save-log <path>` records the raw serial log alongside `<path>.env.json` (capture-time `arch`, `accel`, sanitized `qemu_argv`, `git_commit`, `suite`, `timestamp`). Same JSON is produced by `ab --json` and the `qnx_ab_compare` MCP tool. `--accel kvm` is supported in CLI/config, not yet measured (every timing below is **QEMU (emulated)**):
 ```bash
 ./qnx-flow ab --suite tests/live_ab_smoke.c --json reports/ab.json
 ```
@@ -146,40 +146,11 @@ Print the client configuration snippet with:
 
 ---
 
-## GitHub Actions Integration
+## CI Integration
 
-Running `qnx-flow` in GitHub Actions requires a **self-hosted runner with QNX SDP 8.0 installed and licensed** (the same way [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files) handles SDP tooling), because GitHub's hosted `ubuntu-latest` runners do not have QNX SDP 8.0 or a QNX licence.
+Any CI job running on a host with QNX SDP 8.0 installed and licensed can gate directly on the `./qnx-flow ab` / `./qnx-flow test` exit code (and consume the JSON report — the same JSON from `ab --json` and the `qnx_ab_compare` MCP tool), because GitHub's hosted `ubuntu-latest` runners do not have QNX SDP 8.0 or a QNX licence (the same constraint handled by [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files)).
 
-Example workflow using the local repository action (`./` from [`action.yml`](action.yml)) on a self-hosted runner:
-
-```yaml
-name: QNX 8.0 CI Verification
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  qnx-verify:
-    runs-on: self-hosted
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Run QNX Flow Test Harness
-        uses: ./
-        with:
-          config: 'qnx-flow.json'
-          junit-report: 'reports/junit.xml'
-
-      - name: Upload Test Report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qnx-junit-report
-          path: reports/junit.xml
-```
+Note: the shipped GitHub Actions workflow definition ([`action.yml`](action.yml)) is **untested**.
 
 ---
 
@@ -195,7 +166,7 @@ A pre-registered 22-case evaluation ([`eval/PREREGISTRATION.md`](eval/PREREGISTR
 - **Detected regressions (`10 / 11`):** CPU scaling (`reg_cpu_25pct`, `reg_cpu_50pct`, `reg_cpu_2x`), allocation (`reg_malloc_in_loop`), kernel yield (`reg_kernel_call_per_item`), IPC (`reg_msgsend_roundtrip`), 16 KiB copy (`reg_memcpy_extra`), `snprintf` formatting (`reg_log_formatting`), and both priority-inversion cases (`reg_prio_inversion_sem`, `reg_prio_inversion_noinherit`).
 - **Expected miss (`1 / 11`):** `reg_tail_spike` (every 10th call 3x slower) scored `PAR` (`median_ratio=0.992`), matching the pre-registered prediction for a median-based test.
 - **Controls (`11 / 11`):** All `ctl_*` (including `ctl_below_threshold_5pct` and `ctl_prio_inheritance_both`) scored `PAR`, and both `faster_*` cases scored `FASTER`.
-- **v1 Caveat:** Three of the v1 catches (`reg_malloc_in_loop`, `reg_kernel_call_per_item`, `reg_log_formatting`) had near-empty baselines (~167–292 cycles, giving ~179x to ~823x effects / 180x–1,100x scale), and the hardest v1 catch was `+25%` (`reg_cpu_25pct`). See **v2** below for near-threshold sensitivity on a realistic ~60k-cycle CPU baseline and 16 KiB copy baseline, plus the p95 tail rule.
+- **v1 Caveat:** Three of the v1 catches (`reg_malloc_in_loop`, `reg_kernel_call_per_item`, `reg_log_formatting`) had near-empty baselines (~167–292 cycles, giving ~179x to ~823x effects / 180x–1,100x scale), and the hardest v1 catch was `+25%` (`reg_cpu_25pct`). Additionally, v1's two priority-inversion cases timed the whole step, and cancelled the medium-priority load in the inheritance arm; they show the effect but overstate the ratio. v1 is published as run. See **v2** below for near-threshold sensitivity on a realistic ~60k-cycle CPU baseline and 16 KiB copy baseline, plus the p95 tail rule.
 
 ### v2 Sensitivity & Tail Evaluation (18 cases × 200 pairs, `--tail`)
 A pre-registered 18-case v2 suite ([`eval/v2/PREREGISTRATION.md`](eval/v2/PREREGISTRATION.md), [`eval/v2/labels.jsonl`](eval/v2/labels.jsonl), [`eval/v2/seeded_cases.c`](eval/v2/seeded_cases.c)) was committed before its single run under **QEMU TCG (emulated)** (`eval/run_eval.py --prereg`):
@@ -205,7 +176,9 @@ A pre-registered 18-case v2 suite ([`eval/v2/PREREGISTRATION.md`](eval/v2/PREREG
 - **Sensitivity near threshold:** All CPU regressions from `+12%` through `+25%` (`v2_cpu_12pct` at `1.12x`, `p=9.87e-43`) and 16 KiB copy regressions (`v2_mem_15pct`, `v2_mem_25pct`) were caught cleanly; below-threshold shifts (`v2_cpu_5pct`, `v2_cpu_8pct`, `v2_mem_8pct`), identical controls, noisy control, code-layout control, and symmetric-tail control all scored `PAR`; `v2_faster_cpu_15pct` (`0.85x`) scored `FASTER`.
 - **Tail rule (`q=0.95`, `threshold=0.25`, `alpha=0.01`) & expected miss:** Both 10% and 20% tail-spike cases (`v2_tail_10pct_3x`, `v2_tail_20pct_2x`) were caught cleanly despite `1.00x` medians. `v2_tail_2pct_3x` (every 50th call 3x slower) was missed (`PAR`, tail ratio `0.97x`), matching the pre-registered limit that spikes rarer than 5% sit below `p95`.
 
-Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
+![v2 CPU Sensitivity Sweep (QEMU TCG emulated)](docs/img/v2-sweep.svg)
+
+Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py) (chart generated by [`eval/sweep_chart.py`](eval/sweep_chart.py)):
 
 | Case | Category | Expected | Median Ratio | Median p-value | Tail Ratio (p95) | Tail Rule | Combined Verdict | Outcome |
 |---|---|---|---:|---:|---:|---|---|---|
@@ -238,13 +211,13 @@ Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
 
 ## Tutorial & Codelab
 
-For a walkthrough on setting up `qnx-flow` locally and in a self-hosted CI workflow, see the [QNX Flow Codelab](codelab/README.md).
+For a walkthrough on setting up `qnx-flow` locally, writing same-boot A/B checks, and running the steer-by-wire demo, see the [QNX Flow Codelab](codelab/README.md) (timed clean-clone log: [codelab/RUNLOG.md](codelab/RUNLOG.md)).
 
 ---
 
 ## AI Disclosure
 
-In accordance with Hackathon Rule § Requirements (field 29221): This project used generative AI assistance (Antigravity / Claude Code) for tooling orchestration, documentation drafting, and test harness scaffolding. All architectural design, verification, and implementation decisions were directed and reviewed by the author.
+<<AI_TOOLS_DISCLOSURE — Prateek to approve>>
 
 ---
 
