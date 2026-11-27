@@ -18,61 +18,108 @@ Assuming Docker (`qnx-dev` built from [`qnx/Dockerfile`](qnx/Dockerfile)) and a 
 # 3. Run the same-boot interleaved A/B smoke suite (1 PAR, 1 REGRESSION):
 ./qnx-flow ab --suite tests/live_ab_smoke.c
 
-# 4. Inspect Model Context Protocol (MCP) tool definitions over stdio:
+# 4. Run the steer-by-wire priority-inversion demo (simulated CAN burst, QEMU (emulated)):
+./qnx-flow ab --suite examples/steer_by_wire_ab.c
+
+# 5. Inspect Model Context Protocol (MCP) tool definitions over stdio:
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./qnx-flow mcp
 
-# 5. Run host-side Python unit tests:
+# 6. Run host-side Python unit tests:
 python3 -m unittest discover -s tests/host
 ```
 
-`./qnx-flow test` compiles `tests/example_suite.c`, runs `mkqnximage`, boots `qemu-system-x86_64`, captures `[QNX-FLOW-REPORT-START]` ... `[QNX-FLOW-REPORT-END]` serial markers with `ClockCycles()` / QEMU (emulated) microsecond measurements, shuts down the guest cleanly, and writes `reports/junit.xml`.
+`./qnx-flow test` compiles `tests/example_suite.c`, runs `mkqnximage`, boots `qemu-system-x86_64`, captures `[QNX-FLOW-REPORT-START]` ... `[QNX-FLOW-REPORT-END]` serial markers with `ClockCycles()` / QEMU (emulated) microsecond measurements, shuts down the guest cleanly, and writes `reports/junit.xml`. All timings in this repository are **QEMU (emulated)**; `--accel kvm` is supported in CLI/config, not yet measured.
 
 ---
 
 ## 2. Same-Boot A/B Agent Architecture
 
-[`include/qnx_flow_agent.h`](include/qnx_flow_agent.h) replaces sequential `shadow` comparisons by running baseline (A) and candidate (B) inside one QNX boot using native Neutrino primitives:
+[`include/qnx_flow_agent.h`](include/qnx_flow_agent.h) runs baseline (A) and candidate (B) inside one QNX boot using native Neutrino primitives:
 
 1. **Measurement thread:** `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, pinned to CPU 0 via `ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1)`. Runs one discarded warm-up pair and interleaved AB / BA pairs timed with `ClockCycles()`, with no printing inside `QNX_FLOW_MEASURE_BEGIN` .. `QNX_FLOW_MEASURE_END`. Reads back actual policy and priority via `pthread_getschedparam()`.
 2. **Message passing:** `ChannelCreate` / `ConnectAttach` / `MsgSend` / `MsgReceive` / `MsgReply` hands raw sample batches from the measurement thread to a lower-priority reporter thread (`priority 10`) that prints `[QNX-FLOW-AB-SAMPLES]`.
 3. **Resource manager:** Dispatch thread attaches `/dev/qnxflow` (`resmgr_attach` with `_RESMGR_FLAG_SELF` plus `iofunc`) exposing live status text; `qnx_flow_run` reads `/dev/qnxflow` back after the run and emits `resmgr_read_ok=1`.
-4. **Host-side verdict & proof check:** [`src/abharness.py`](src/abharness.py) computes two-sided Mann-Whitney U verdicts (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`), and [`src/agentcheck.py`](src/agentcheck.py) verifies all `[QNX-FLOW-AGENT]` runtime proof keys.
+4. **Host-side verdict & proof check:** [`src/abharness.py`](src/abharness.py) computes two-sided Mann-Whitney U median verdicts (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) and, when `--tail` is set, exact binomial `p95` tail verdicts (`q = 0.95`, `tail_threshold = 0.25`, `tail_alpha = 0.01`, `tail_min_n = 100`). [`src/agentcheck.py`](src/agentcheck.py) verifies all `[QNX-FLOW-AGENT]` runtime proof keys, and `--save-log` writes `<path>.env.json` recording `accel`, `qemu_argv`, and `git_commit` at run time.
 
 ---
 
-## 3. Criteria Evidence Map
+## 3. Steer-by-Wire Priority-Inversion Demo
+
+[`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) demonstrates a priority-inversion regression caught in one boot on CPU 0 (`_NTO_TCTL_RUNMASK` = `0x1`, **simulated** CAN burst — no physical CAN bus):
+
+```bash
+./qnx-flow ab --suite examples/steer_by_wire_ab.c
+```
+
+- `steer_ctl_same` -> **PAR** (`1.00x`, `47.83 µs` vs `47.79 µs` QEMU (emulated), `p=1.45e-02`): both arms protect shared torque state with a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), boosting the priority-10 diagnostics logger above the priority-30 simulated CAN burst.
+- `steer_refactor_semaphore` -> **REGRESSION** (`4.76x`, `48.04 µs` vs `228.52 µs` QEMU (emulated), `p=2.49e-13`, exits `1`): replacing the mutex with a `sem_t` disables priority inheritance, so the simulated CAN burst preempts the logger and blocks priority-60 steering control.
+
+---
+
+## 4. Criteria Evidence Map
 
 | Judging Criterion | What the Rules Ask | Where to Verify in Repository | Evidence / Call Sites |
 |---|---|---|---|
 | **1. Technological Implementation (Tie-Breaker)** | "Does the code reflect real engineering effort and a working, non-trivial implementation that genuinely builds for or runs on QNX?" | - [`src/compiler.py`](src/compiler.py)<br>- [`src/image.py`](src/image.py)<br>- [`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)<br>- [`src/runner.py`](src/runner.py) | - Cross-compiles with QNX SDP 8.0 `qcc` (`x86_64` verified end to end; `aarch64le` compiler flags exist but are untested)<br>- In-guest agent uses `SCHED_FIFO` + `_NTO_TCTL_RUNMASK`, `ChannelCreate`/`MsgSend`/`MsgReceive`/`MsgReply`, and `/dev/qnxflow` `resmgr_attach`<br>- Synthesizes bootable `ifs.bin` with `mkqnximage` and shuts down via `/proc/boot/shutdown -f -S reboot` |
-| **2. Design** | "Does the project deliver a complete, coherent product experience not just a technical proof of concept?" | - [`qnx-flow`](qnx-flow)<br>- [`src/cli.py`](src/cli.py)<br>- [`src/reporter.py`](src/reporter.py)<br>- [`action.yml`](action.yml) | - Single CLI entrypoint with `init`, `build`, `test`, `bench`, `ab`, `watch`, `mcp`<br>- Outputs terminal summary, A/B table/JSON, JUnit XML, GitHub Step Summary Markdown, and standalone HTML report<br>- GitHub Action (`action.yml`) intended for self-hosted runners with QNX SDP 8.0 installed and licensed |
-| **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`eval/PREREGISTRATION.md`](eval/PREREGISTRATION.md)<br>- [`eval/seeded_cases.c`](eval/seeded_cases.c)<br>- [`eval/results.json`](eval/results.json) | - Brings headless test execution and statistical timing gates into developer inner-loops and CI<br>- Catches priority inversion (`reg_prio_inversion_sem`, `reg_prio_inversion_noinherit`) via QNX `PTHREAD_PRIO_INHERIT` behavior |
+| **2. Design** | "Does the project deliver a complete, coherent product experience not just a technical proof of concept?" | - [`qnx-flow`](qnx-flow)<br>- [`src/cli.py`](src/cli.py)<br>- [`src/reporter.py`](src/reporter.py)<br>- [`action.yml`](action.yml) | - Single CLI entrypoint with `init`, `build`, `test`, `bench`, `ab`, `watch`, `mcp` (with `--tail`, `--accel`, `--save-log`, `--timeout`)<br>- Outputs terminal summary, A/B table/JSON, JUnit XML, GitHub Step Summary Markdown, and standalone HTML report<br>- GitHub Action (`action.yml`) intended for self-hosted runners with QNX SDP 8.0 installed and licensed |
+| **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`eval/v2/PREREGISTRATION.md`](eval/v2/PREREGISTRATION.md)<br>- [`eval/v2/results.json`](eval/v2/results.json)<br>- [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) | - Brings headless test execution and statistical timing gates into developer inner-loops and CI<br>- Catches priority inversion (`steer_refactor_semaphore`, `reg_prio_inversion_sem`, `reg_prio_inversion_noinherit`) via QNX `PTHREAD_PRIO_INHERIT` behavior |
 | **4. Innovation & AI Creativity** | "Creative, non-obvious use of QNX... genuine understanding of problem space" | - [`src/mcp_server.py`](src/mcp_server.py)<br>- [`codelab/README.md`](codelab/README.md) | - Native stdio Model Context Protocol (MCP) server exposing `qnx_build`, `qnx_run_tests`, `qnx_benchmark_latency`, `qnx_ab_compare`, and `qnx_system_info` to AI coding assistants |
 
 ---
 
-## 4. Pre-Registered Evaluation Results
+## 5. Pre-Registered Evaluation Results
 
+**Environment:** Every timing is **QEMU (emulated)** under `QEMU TCG (emulated)` on `Apple M4 Max (Darwin 27.2.0 arm64)`, `QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)`, QNX SDP `8.0.0.00141T202311271501L`. **KVM (`--accel kvm`) is supported, not yet measured** (no KVM log exists yet).
+
+### v1 Suite (22 cases × 40 pairs) — Caveat
 Pre-registration: [`eval/PREREGISTRATION.md`](eval/PREREGISTRATION.md) · Labels: [`eval/labels.jsonl`](eval/labels.jsonl) · Raw serial log: [`eval/logs/2026-11-27-qemu-tcg.log`](eval/logs/2026-11-27-qemu-tcg.log) · Scored output: [`eval/results.json`](eval/results.json).
+- **Scores:** `tp=10`, `tn=11`, `fp=0`, `fn=1`, `missing=0`, `catch_rate_pct=90.9%`, `false_alarm_rate_pct=0.0%`, `agent_failures=[]`. Expected miss: `reg_tail_spike` (`PAR`, `median_ratio=0.992`).
+- **v1 Caveat:** Three v1 catches (`reg_malloc_in_loop`, `reg_kernel_call_per_item`, `reg_log_formatting`) had near-empty baselines (~167–292 cycles, giving ~179x to ~823x effects, i.e. 180x–1,100x scale), and the hardest v1 catch was `+25%` (`reg_cpu_25pct`). See v2 below for near-threshold sensitivity and tail testing.
 
-- **Environment:** `QEMU TCG (emulated)`, `Apple M4 Max (Darwin 27.2.0 arm64)`, `QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)`, QNX SDP `8.0.0.00141T202311271501L`.
-- **Scores (from `eval/results.json`):** `tp=10`, `tn=11`, `fp=0`, `fn=1`, `missing=0`, `catch_rate_pct=90.9%`, `false_alarm_rate_pct=0.0%`, `agent_failures=[]`.
-- **Expected miss:** `reg_tail_spike` (every 10th call 3x slower) scored `PAR` (`median_ratio=0.992`), matching the pre-registered prediction that a median-based rule misses tail-only spikes.
+### v2 Suite (18 cases × 200 pairs, with `--tail`)
+Pre-registration: [`eval/v2/PREREGISTRATION.md`](eval/v2/PREREGISTRATION.md) · Labels: [`eval/v2/labels.jsonl`](eval/v2/labels.jsonl) · Suite: [`eval/v2/seeded_cases.c`](eval/v2/seeded_cases.c) · Raw serial log: [`eval/v2/logs/2026-11-27-tcg.log`](eval/v2/logs/2026-11-27-tcg.log) ([sidecar](eval/v2/logs/2026-11-27-tcg.log.env.json)) · Scored output: [`eval/v2/results.json`](eval/v2/results.json) (scored via `eval/run_eval.py --prereg`).
+
+- **Scores (`eval/v2/results.json`):** `tp=8`, `tn=9`, `fp=0`, `fn=1`, `missing=0`, `catch_rate_pct=88.9%`, `false_alarm_rate_pct=0.0%`, `agent_failures=[]`.
+- **`v2_cpu_12pct`:** Flagged (`REGRESSION`, median ratio `1.12x`, `p=9.87e-43`) at `n=200` on the shared ~60k-cycle CPU baseline.
+- **`v2_tail_2pct_3x` (expected miss):** Scored `PAR` (median `0.99x`, tail ratio `0.97x`), matching the pre-registered limit that spikes in 2% of calls sit below `p95` (`q=0.95`). Both 10% and 20% tail spikes (`v2_tail_10pct_3x`, `v2_tail_20pct_2x`) were caught while `v2_ctl_tail_both` stayed `PAR`.
+
+Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
+
+| Case | Category | Expected | Median Ratio | Median p-value | Tail Ratio (p95) | Tail Rule | Combined Verdict | Outcome |
+|---|---|---|---:|---:|---:|---|---|---|
+| `v2_cpu_12pct` | `cpu_sweep` | REGRESSION | 1.12x | 9.87e-43 | 1.09x | PAR | **REGRESSION** | TP |
+| `v2_cpu_15pct` | `cpu_sweep` | REGRESSION | 1.15x | 3.04e-38 | 1.13x | PAR | **REGRESSION** | TP |
+| `v2_cpu_20pct` | `cpu_sweep` | REGRESSION | 1.20x | 1.99e-55 | 1.14x | PAR | **REGRESSION** | TP |
+| `v2_cpu_25pct` | `cpu_sweep` | REGRESSION | 1.25x | 3.88e-52 | 1.22x | PAR | **REGRESSION** | TP |
+| `v2_mem_15pct` | `mem_sweep` | REGRESSION | 1.14x | 4.68e-33 | 1.10x | PAR | **REGRESSION** | TP |
+| `v2_mem_25pct` | `mem_sweep` | REGRESSION | 1.25x | 3.48e-52 | 1.31x | TAIL_REGRESSION | **REGRESSION** | TP |
+| `v2_tail_10pct_3x` | `tail_latency` | REGRESSION | 1.00x | 2.85e-01 | 2.53x | TAIL_REGRESSION | **REGRESSION** | TP |
+| `v2_tail_20pct_2x` | `tail_latency` | REGRESSION | 1.00x | 4.04e-03 | 1.64x | TAIL_REGRESSION | **REGRESSION** | TP |
+| `v2_tail_2pct_3x` | `tail_latency` | REGRESSION | 0.99x | 4.21e-01 | 0.97x | PAR | **PAR** | FN |
+| `v2_cpu_5pct` | `below_threshold` | PAR / FASTER | 1.05x | 1.40e-15 | 1.08x | PAR | **PAR** | TN |
+| `v2_cpu_8pct` | `below_threshold` | PAR / FASTER | 1.08x | 4.15e-23 | 1.10x | PAR | **PAR** | TN |
+| `v2_mem_8pct` | `below_threshold` | PAR / FASTER | 1.08x | 1.91e-09 | 1.08x | PAR | **PAR** | TN |
+| `v2_ctl_identical_cpu` | `identical` | PAR / FASTER | 1.00x | 9.48e-01 | 1.04x | PAR | **PAR** | TN |
+| `v2_ctl_identical_mem` | `identical` | PAR / FASTER | 1.00x | 3.83e-01 | 0.92x | PAR | **PAR** | TN |
+| `v2_ctl_identical_noisy` | `identical` | PAR / FASTER | 1.03x | 9.95e-01 | 1.03x | PAR | **PAR** | TN |
+| `v2_ctl_code_layout` | `identical` | PAR / FASTER | 1.01x | 6.62e-03 | 1.01x | PAR | **PAR** | TN |
+| `v2_ctl_tail_both` | `tail_control` | PAR / FASTER | 1.00x | 9.65e-01 | 1.07x | PAR | **PAR** | TN |
+| `v2_faster_cpu_15pct` | `faster` | PAR / FASTER | 0.85x | 3.87e-53 | 0.86x | PAR | **FASTER** | TN |
 
 ---
 
-## 5. Related Work
+## 6. Related Work
 
 - [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
 ---
 
-## 6. Honest Limits & Known Scope
+## 7. Honest Limits & Known Scope
 
-- **Emulated Execution:** Current `src/runner.py` executes `qemu-system-x86_64` inside Docker; reported microsecond timings are QEMU (emulated) measurements subject to host scheduler jitter, not bare-metal deterministic hardware timings.
+- **Emulated Execution:** Every timing in this repository is **QEMU (emulated)** (`QEMU TCG (emulated)`), subject to host scheduler jitter rather than bare-metal hardware determinism. KVM (`--accel kvm`) is **supported, not yet measured** until a KVM log exists.
 - **Target Architecture Scope:** `x86_64` verified end to end; `aarch64le` compiler flags exist but are untested (and `startup-qemu-virt` is not installed in the local SDP tree; see [`spikes/hvf-aarch64.md`](spikes/hvf-aarch64.md)).
-- **Median Rule Limitation:** As pre-registered and observed on `reg_tail_spike`, the Mann-Whitney U median rule does not flag pure tail spikes (10% of calls); tail-quantile checks are deferred.
-- **Unused Header Stub:** `include/qnx_shadow_hw.h` remains in `include/` pending steer-by-wire demo work; `qnx-flow shadow` and `tests/test_shadow_hardware.c` were removed in favor of `qnx-flow ab`.
+- **Rare-Tail Boundary:** With `--tail` at `q=0.95`, tail spikes occurring in fewer than 5% of calls (e.g., `v2_tail_2pct_3x` at 2%) do not move the 95th percentile and are missed.
+- **Simulated CAN Burst in Demo:** [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) uses a priority-30 CPU spin to simulate a CAN burst; no physical CAN hardware bus is attached.
 - **CI Runner Requirement:** CI execution requires a self-hosted runner with QNX SDP 8.0 installed and licensed (the same approach used by `qnx-ports/build-files`); hosted `ubuntu-latest` runners do not have QNX SDP binaries or licences.
 - **Telemetry Transport:** Telemetry uses COM1 virtual serial (`-serial stdio`) rather than a virtual NIC / SSH daemon to avoid host TAP/TUN networking privileges.
 - **Redistribution Compliance:** In accordance with the QNX Everywhere non-commercial EULA, proprietary QNX SDP binaries and headers are not bundled in git and must be provided locally via `sdp_path` (`qnx/sdp800`).

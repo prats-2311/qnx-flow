@@ -86,15 +86,23 @@ Measure `MsgSend` -> `MsgReceive` -> `MsgReply` and `MsgSendPulse` latencies ins
 ./qnx-flow bench
 ```
 
-### 5. Same-Boot Interleaved A/B Comparison (`qnx-flow ab`)
+### 5. Same-Boot Interleaved A/B Comparison (`qnx-flow ab`) & Steer-by-Wire Demo
 Compare a baseline function and a candidate function in **one QNX boot** using the in-guest agent ([`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)):
 1. **Measurement thread:** Created with `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, and pinned to CPU 0 via `ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1)`. Runs one discarded warm-up pair, then interleaved AB / BA pairs timed with `ClockCycles()` (no printing inside the measurement loop). Actual policy and priority are read back via `pthread_getschedparam()`.
 2. **Message passing:** After each case, the measurement thread sends the case index over `ChannelCreate` / `ConnectAttach` / `MsgSend` to a lower-priority reporter thread (`priority 10`), separating measurement from serial printing.
 3. **Resource manager:** A dispatch thread attaches `/dev/qnxflow` (`resmgr_attach` with `_RESMGR_FLAG_SELF` plus `iofunc`) exposing live status text; `qnx_flow_run` opens and reads `/dev/qnxflow` after the run and reports `resmgr_read_ok=1`.
-4. **Host-side decision rule:** The host parses raw cycle samples (`[QNX-FLOW-AB-SAMPLES]`) and agent proof lines (`[QNX-FLOW-AGENT]`), then runs a two-sided Mann-Whitney U test (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) in [`src/abstats.py`](src/abstats.py) / [`src/abharness.py`](src/abharness.py):
+4. **Host-side decision rules & runtime sidecar:** The host parses raw cycle samples (`[QNX-FLOW-AB-SAMPLES]`) and agent proof lines (`[QNX-FLOW-AGENT]`), then runs the two-sided Mann-Whitney U median rule (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) in [`src/abstats.py`](src/abstats.py) / [`src/abharness.py`](src/abharness.py). Passing `--tail` adds the exact binomial + `p95` tail rule (`q = 0.95`, `threshold = 0.25`, `alpha = 0.01`, `min_n = 100`). Passing `--save-log <path>` records the raw serial log alongside `<path>.env.json` (capture-time `accel`, `qemu_argv`, `git_commit`, `suite`, `timestamp`). `--accel kvm` is supported in CLI/config, not yet measured (every timing below is **QEMU (emulated)**):
 ```bash
 ./qnx-flow ab --suite tests/live_ab_smoke.c --json reports/ab.json
 ```
+
+**Steer-by-Wire Priority-Inversion Demo ([`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c)):**
+Shares a torque-state lock across a priority-60 steering thread, a priority-10 diagnostics logger, and a priority-30 **simulated CAN burst** worker pinned to CPU 0 (no real CAN hardware bus):
+```bash
+./qnx-flow ab --suite examples/steer_by_wire_ab.c
+```
+* `steer_ctl_same` -> **PAR** (`1.00x`, `47.83 µs` vs `47.79 µs` QEMU (emulated), `p=1.45e-02`): both arms use a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), boosting the priority-10 logger above the simulated CAN burst so steering does not block.
+* `steer_refactor_semaphore` -> **REGRESSION** (`4.76x`, `48.04 µs` vs `228.52 µs` QEMU (emulated), `p=2.49e-13`, CLI exit `1`): swapping the mutex for a `sem_t` drops priority inheritance, so the priority-30 simulated CAN burst preempts the logger holding the torque semaphore and delays the steering thread.
 
 ### 6. Watch Mode (Inner-Loop)
 Poll local `.c`, `.cpp`, `.h`, `.json`, and `.py` files under `tests/`, `include/`, and `src/` every second and re-run the test pipeline on change:
@@ -175,13 +183,48 @@ jobs:
 
 ## Evaluation
 
-A pre-registered 22-case evaluation ([`eval/PREREGISTRATION.md`](eval/PREREGISTRATION.md), [`eval/labels.jsonl`](eval/labels.jsonl)) was executed once on QNX Neutrino 8.0 under **QEMU TCG (emulated)** (`Apple M4 Max`, `QEMU emulator version 6.2.0`, SDP `8.0.0.00141T202311271501L`):
+**Environment:** Every timing in this repository is **QEMU (emulated)** under `QEMU TCG (emulated)` (`Apple M4 Max`, `QEMU emulator version 6.2.0`, SDP `8.0.0.00141T202311271501L`). **KVM (`--accel kvm`) is supported, not yet measured** (no KVM log exists yet).
+
+### v1 Benchmark Suite (22 cases × 40 pairs)
+A pre-registered 22-case evaluation ([`eval/PREREGISTRATION.md`](eval/PREREGISTRATION.md), [`eval/labels.jsonl`](eval/labels.jsonl)) was executed once on QNX Neutrino 8.0 under **QEMU TCG (emulated)**:
 
 - **Artifacts:** [`eval/seeded_cases.c`](eval/seeded_cases.c), raw serial log [`eval/logs/2026-11-27-qemu-tcg.log`](eval/logs/2026-11-27-qemu-tcg.log), scored output [`eval/results.json`](eval/results.json).
 - **Results (from `eval/results.json`):** `tp=10`, `tn=11`, `fp=0`, `fn=1`, `missing=0` (`catch_rate_pct=90.9%`, `false_alarm_rate_pct=0.0%`), `agent_failures=[]`.
 - **Detected regressions (`10 / 11`):** CPU scaling (`reg_cpu_25pct`, `reg_cpu_50pct`, `reg_cpu_2x`), allocation (`reg_malloc_in_loop`), kernel yield (`reg_kernel_call_per_item`), IPC (`reg_msgsend_roundtrip`), 16 KiB copy (`reg_memcpy_extra`), `snprintf` formatting (`reg_log_formatting`), and both priority-inversion cases (`reg_prio_inversion_sem`, `reg_prio_inversion_noinherit`).
-- **Expected miss (`1 / 11`):** `reg_tail_spike` (every 10th call 3x slower) was scored `PAR` (`median_ratio=0.992`), matching the pre-registered prediction for a median-based test.
+- **Expected miss (`1 / 11`):** `reg_tail_spike` (every 10th call 3x slower) scored `PAR` (`median_ratio=0.992`), matching the pre-registered prediction for a median-based test.
 - **Controls (`11 / 11`):** All `ctl_*` (including `ctl_below_threshold_5pct` and `ctl_prio_inheritance_both`) scored `PAR`, and both `faster_*` cases scored `FASTER`.
+- **v1 Caveat:** Three of the v1 catches (`reg_malloc_in_loop`, `reg_kernel_call_per_item`, `reg_log_formatting`) had near-empty baselines (~167–292 cycles, giving ~179x to ~823x effects / 180x–1,100x scale), and the hardest v1 catch was `+25%` (`reg_cpu_25pct`). See **v2** below for near-threshold sensitivity on a realistic ~60k-cycle CPU baseline and 16 KiB copy baseline, plus the p95 tail rule.
+
+### v2 Sensitivity & Tail Evaluation (18 cases × 200 pairs, `--tail`)
+A pre-registered 18-case v2 suite ([`eval/v2/PREREGISTRATION.md`](eval/v2/PREREGISTRATION.md), [`eval/v2/labels.jsonl`](eval/v2/labels.jsonl), [`eval/v2/seeded_cases.c`](eval/v2/seeded_cases.c)) was committed before its single run under **QEMU TCG (emulated)** (`eval/run_eval.py --prereg`):
+
+- **Artifacts:** [`eval/v2/logs/2026-11-27-tcg.log`](eval/v2/logs/2026-11-27-tcg.log), runtime sidecar [`eval/v2/logs/2026-11-27-tcg.log.env.json`](eval/v2/logs/2026-11-27-tcg.log.env.json), [`eval/v2/ab.json`](eval/v2/ab.json), scored report [`eval/v2/results.json`](eval/v2/results.json).
+- **Results (from `eval/v2/results.json`):** `tp=8`, `tn=9`, `fp=0`, `fn=1`, `missing=0` (`catch_rate_pct=88.9%`, `false_alarm_rate_pct=0.0%`), `agent_failures=[]`.
+- **Sensitivity near threshold:** All CPU regressions from `+12%` through `+25%` (`v2_cpu_12pct` at `1.12x`, `p=9.87e-43`) and 16 KiB copy regressions (`v2_mem_15pct`, `v2_mem_25pct`) were caught cleanly; below-threshold shifts (`v2_cpu_5pct`, `v2_cpu_8pct`, `v2_mem_8pct`), identical controls, noisy control, code-layout control, and symmetric-tail control all scored `PAR`; `v2_faster_cpu_15pct` (`0.85x`) scored `FASTER`.
+- **Tail rule (`q=0.95`, `threshold=0.25`, `alpha=0.01`) & expected miss:** Both 10% and 20% tail-spike cases (`v2_tail_10pct_3x`, `v2_tail_20pct_2x`) were caught cleanly despite `1.00x` medians. `v2_tail_2pct_3x` (every 50th call 3x slower) was missed (`PAR`, tail ratio `0.97x`), matching the pre-registered limit that spikes rarer than 5% sit below `p95`.
+
+Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
+
+| Case | Category | Expected | Median Ratio | Median p-value | Tail Ratio (p95) | Tail Rule | Combined Verdict | Outcome |
+|---|---|---|---:|---:|---:|---|---|---|
+| `v2_cpu_12pct` | `cpu_sweep` | REGRESSION | 1.12x | 9.87e-43 | 1.09x | PAR | **REGRESSION** | TP |
+| `v2_cpu_15pct` | `cpu_sweep` | REGRESSION | 1.15x | 3.04e-38 | 1.13x | PAR | **REGRESSION** | TP |
+| `v2_cpu_20pct` | `cpu_sweep` | REGRESSION | 1.20x | 1.99e-55 | 1.14x | PAR | **REGRESSION** | TP |
+| `v2_cpu_25pct` | `cpu_sweep` | REGRESSION | 1.25x | 3.88e-52 | 1.22x | PAR | **REGRESSION** | TP |
+| `v2_mem_15pct` | `mem_sweep` | REGRESSION | 1.14x | 4.68e-33 | 1.10x | PAR | **REGRESSION** | TP |
+| `v2_mem_25pct` | `mem_sweep` | REGRESSION | 1.25x | 3.48e-52 | 1.31x | TAIL_REGRESSION | **REGRESSION** | TP |
+| `v2_tail_10pct_3x` | `tail_latency` | REGRESSION | 1.00x | 2.85e-01 | 2.53x | TAIL_REGRESSION | **REGRESSION** | TP |
+| `v2_tail_20pct_2x` | `tail_latency` | REGRESSION | 1.00x | 4.04e-03 | 1.64x | TAIL_REGRESSION | **REGRESSION** | TP |
+| `v2_tail_2pct_3x` | `tail_latency` | REGRESSION | 0.99x | 4.21e-01 | 0.97x | PAR | **PAR** | FN |
+| `v2_cpu_5pct` | `below_threshold` | PAR / FASTER | 1.05x | 1.40e-15 | 1.08x | PAR | **PAR** | TN |
+| `v2_cpu_8pct` | `below_threshold` | PAR / FASTER | 1.08x | 4.15e-23 | 1.10x | PAR | **PAR** | TN |
+| `v2_mem_8pct` | `below_threshold` | PAR / FASTER | 1.08x | 1.91e-09 | 1.08x | PAR | **PAR** | TN |
+| `v2_ctl_identical_cpu` | `identical` | PAR / FASTER | 1.00x | 9.48e-01 | 1.04x | PAR | **PAR** | TN |
+| `v2_ctl_identical_mem` | `identical` | PAR / FASTER | 1.00x | 3.83e-01 | 0.92x | PAR | **PAR** | TN |
+| `v2_ctl_identical_noisy` | `identical` | PAR / FASTER | 1.03x | 9.95e-01 | 1.03x | PAR | **PAR** | TN |
+| `v2_ctl_code_layout` | `identical` | PAR / FASTER | 1.01x | 6.62e-03 | 1.01x | PAR | **PAR** | TN |
+| `v2_ctl_tail_both` | `tail_control` | PAR / FASTER | 1.00x | 9.65e-01 | 1.07x | PAR | **PAR** | TN |
+| `v2_faster_cpu_15pct` | `faster` | PAR / FASTER | 0.85x | 3.87e-53 | 0.86x | PAR | **FASTER** | TN |
 
 ---
 
