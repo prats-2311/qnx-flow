@@ -90,7 +90,7 @@ class FunctionalTestAsset(unittest.TestCase):
 class FixedRunAsset(unittest.TestCase):
     def test_fixed_suite_has_one_case(self):
         src = re.sub(r"#define[^\n]*", "", read(os.path.join(EX, "steer_by_wire_fixed_ab.c")))
-        self.assertEqual(re.findall(r"QNX_AB_CASE\s*\(\s*[^,]+,\s*(\w+)\s*,", src), ["steer_fix_mutex_restored"])
+        self.assertEqual(re.findall(r"QNX_AB_CASE(?:_HOOKS)?\s*\(\s*[^,]+,\s*(\w+)\s*,", src), ["steer_fix_mutex_restored"])
 
     def test_committed_log_is_par_with_good_agent(self):
         r = one_log("fixed")

@@ -28,7 +28,7 @@ class DemoContractTests(unittest.TestCase):
 
     def test_exactly_two_cases(self):
         body = re.sub(r"#define[^\n]*", "", self.src)
-        cases = re.findall(r"QNX_AB_CASE\s*\(\s*[^,]+,\s*(\w+)\s*,", body)
+        cases = re.findall(r"QNX_AB_CASE(?:_HOOKS)?\s*\(\s*[^,]+,\s*(\w+)\s*,", body)
         self.assertEqual(sorted(cases), ["steer_ctl_same", "steer_refactor_semaphore"])
 
     def test_uses_mutex_and_semaphore(self):
