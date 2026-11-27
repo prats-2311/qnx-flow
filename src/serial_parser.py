@@ -10,6 +10,9 @@ _SUMMARY_RE = re.compile(
 _AB_RE = re.compile(
     r'\[QNX-FLOW-AB\]\s+name="([^"]+)"\s+verdict=(REGRESSION|PAR|FASTER|INSUFFICIENT)\b'
 )
+_AB_SAMPLES_RE = re.compile(
+    r'\[QNX-FLOW-AB-SAMPLES\]\s+name="([^"]+)"\s+arm=([AB])\s+cycles=(\S+)'
+)
 _CRASH_RE = re.compile(
     r'(Process \d+ \([^)]*\) terminated (?:SIG[A-Z0-9]+|code[= ]\d+)[^\r\n]*|'
     r'Memory fault(?:\s*\(core dumped\))?|'
@@ -22,15 +25,17 @@ _CRASH_RE = re.compile(
 def parse_serial(lines: Union[str, Iterable[str]]) -> Dict[str, Any]:
     """Parse QNX serial output lines into a structured test report.
 
-    Only test and summary lines between [QNX-FLOW-REPORT-START] and
-    [QNX-FLOW-REPORT-END] are recorded. Kernel crash indicators are scanned
-    across the entire log.
+    Only test, summary, AB sample, and agent lines between
+    [QNX-FLOW-REPORT-START] and [QNX-FLOW-REPORT-END] are recorded.
+    Kernel crash indicators are scanned across the entire log.
     """
     raw_lines: Iterable[str] = lines.splitlines() if isinstance(lines, str) else lines
 
     tests: List[Dict[str, Any]] = []
     summary = {"total": 0, "passed": 0, "failed": 0}
     ab_verdicts: Dict[str, str] = {}
+    ab_samples: Dict[str, Dict[str, List[int]]] = {}
+    agent: Dict[str, str] = {}
     crashed = False
     crash_reason = ""
     in_report = False
@@ -81,6 +86,24 @@ def parse_serial(lines: Union[str, Iterable[str]]) -> Dict[str, Any]:
                 }
                 continue
 
+            m_samples = _AB_SAMPLES_RE.search(clean)
+            if m_samples:
+                parts = m_samples.group(3).split(",")
+                if parts and all(p.isdigit() for p in parts):
+                    values = [int(p) for p in parts]
+                    entry = ab_samples.setdefault(m_samples.group(1), {"A": [], "B": []})
+                    entry[m_samples.group(2)].extend(values)
+                continue
+
+            if "[QNX-FLOW-AGENT]" in clean:
+                idx = clean.index("[QNX-FLOW-AGENT]") + len("[QNX-FLOW-AGENT]")
+                for token in clean[idx:].strip().split():
+                    if "=" in token:
+                        k, v = token.split("=", 1)
+                        if k:
+                            agent[k] = v
+                continue
+
             m_ab = _AB_RE.search(clean)
             if m_ab:
                 ab_verdicts[m_ab.group(1)] = m_ab.group(2)
@@ -90,6 +113,8 @@ def parse_serial(lines: Union[str, Iterable[str]]) -> Dict[str, Any]:
         "tests": tests,
         "summary": summary,
         "ab_verdicts": ab_verdicts,
+        "ab_samples": ab_samples,
+        "agent": agent,
         "crashed": crashed,
         "crash_reason": crash_reason,
         "complete": complete,
