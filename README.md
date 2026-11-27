@@ -206,6 +206,15 @@ Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py) (chart
 
 ---
 
+## Who needs this
+
+- **Market:** As [qnx.devpost.com](https://qnx.devpost.com/) puts it, QNX runs "the systems people bet their lives on, from medical devices and factory floors to trains, robots, and more than 275 million vehicles". In steer-by-wire and ADAS controllers, high-priority control tasks share state with lower-priority diagnostics. The steer-by-wire demo here is a composite of that pattern with a simulated CAN load.
+- **The bug class is real:** In July 1997, Mars Pathfinder reset repeatedly due to priority inversion while running **VxWorks** (cited here as the bug class, not a QNX incident); the fix was enabling priority inheritance on a single mutex ([Glenn Reeves, JPL](https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html)).
+- **Why QNX:** A default QNX `pthread_mutex_t` inherits priority (`PTHREAD_PRIO_INHERIT`). The regression risk comes from a refactor that silently replaces it with an ownerless primitive such as `sem_t`, which has no priority inheritance. Functional tests still pass ([`examples/steer_by_wire_functional.c`](examples/steer_by_wire_functional.c)); only timing on the real QNX kernel catches the `12.96x` lock-wait regression (`15.36 µs` vs `199.17 µs`, `p=1.41e-14`, QEMU (emulated), [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c)).
+- **Adoption:** One command, one exit code (`qnx-flow ab`). Any CI job that can run Docker with a licensed QNX SDP 8.0 can gate merges on it (the shipped GitHub Actions workflow in [`action.yml`](action.yml) is untested).
+
+---
+
 ## Failure modes
 
 | Situation | What qnx-flow prints | Exit code |

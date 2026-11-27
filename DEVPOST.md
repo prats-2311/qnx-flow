@@ -22,7 +22,7 @@ Catch the refactor that makes your real-time thread wait, before it merges.
 ### Text Description
 
 #### Inspiration & The Real-Time Problem
-Embedded teams building for real-time operating systems often rely on physical bench hardware or manual GUI tools, making fast inner-loop testing and automated Continuous Integration difficult. When a timing regression slips into a control loop or IPC path, catching it late during hardware integration is costly.
+QNX runs "the systems people bet their lives on, from medical devices and factory floors to trains, robots, and more than 275 million vehicles" ([qnx.devpost.com](https://qnx.devpost.com/)). In steer-by-wire and ADAS controllers, high-priority control threads share state with lower-priority diagnostics. That pattern is vulnerable to priority inversion: in July 1997, Mars Pathfinder reset repeatedly while running **VxWorks** (cited here as the bug class, not a QNX incident) until priority inheritance was enabled on a single mutex ([Glenn Reeves, JPL](https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html)). A default QNX `pthread_mutex_t` inherits priority (`PTHREAD_PRIO_INHERIT`), but a refactor that swaps it for an ownerless `sem_t` passes functional tests and only exposes the stall through timing on the real kernel. Any CI job that can run Docker with a licensed SDP can gate on `qnx-flow` with one command and one exit code (the shipped GitHub Actions workflow is untested).
 
 #### What It Does
 **`qnx-flow`** packages QNX SDP 8.0 cross-compilation and headless QEMU execution into a Python 3 standard-library CLI, stdio MCP server, and CI-gateable A/B timing harness:
@@ -42,9 +42,21 @@ Embedded teams building for real-time operating systems often rely on physical b
 #### Evaluation
 Pre-registered v1 (`22` cases × `40` pairs: `tp=10`, `tn=11`, `fp=0`, `fn=1` predicted tail miss; `eval/results.json`) and v2 (`18` cases × `200` pairs with `--tail`: `tp=8`, `tn=9`, `fp=0`, `fn=1` predicted `2%` tail miss; `eval/v2/results.json`) runs and raw serial logs are published under `eval/` for QEMU TCG (emulated). Note: v1's two priority-inversion cases timed the whole step, and cancelled the medium-priority load in the inheritance arm; they show the effect but overstate the ratio. v1 is published as run.
 
-In the steer-by-wire priority-inversion demo (`examples/steer_by_wire_ab.c`), swapping `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`) for `sem_t` passes functional checks (`examples/steer_by_wire_functional.c`) but triggers a `12.96x` regression (`15.36 µs` vs `199.17 µs` QEMU (emulated), `p=1.41e-14`) in lock wait under a simulated CAN burst (`examples/logs/2026-11-27-tcg.log`). An earlier version of this demo timed the whole control step and skipped the simulated CAN load in the mutex arm (4.64×). It now times only the steering thread's lock wait, with the load running in both arms.
+In the steer-by-wire priority-inversion demo (`examples/steer_by_wire_ab.c`, a composite of high-priority control and lower-priority diagnostics with a simulated CAN load), swapping `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`) for `sem_t` passes functional checks (`examples/steer_by_wire_functional.c`) but triggers a `12.96x` regression (`15.36 µs` vs `199.17 µs` QEMU (emulated), `p=1.41e-14`) in lock wait (`examples/logs/2026-11-27-tcg.log`). An earlier version of this demo timed the whole control step and skipped the simulated CAN load in the mutex arm (4.64×). It now times only the steering thread's lock wait, with the load running in both arms.
 
-#### Related Work
+#### Why this is not just a benchmark diff
+Prior art:
+- Google Benchmark `compare.py` (uses a Mann-Whitney U test);
+- `cbdr` (https://github.com/asayers/cbdr);
+- RMIT randomized multiple interleaved trials (https://arxiv.org/abs/2405.15610);
+- CodSpeed (CI benchmark noise isolation).
+
+qnx-flow adopts these methods.
+
+What is new:
+- Both versions run in **one QNX boot**, on a measurement thread whose `SCHED_FIFO` 60 and CPU 0 pin (`runmask=0x1`) are **read back from the kernel and checked by the host**, failing otherwise;
+- It gates on an **RTOS-specific regression** (lost priority inheritance) that functional tests cannot see;
+- **Pre-registered labels** (`eval/labels.jsonl`, `eval/v2/labels.jsonl`) with a published false-alarm bound and pre-predicted misses (`reg_tail_spike`, `v2_tail_2pct_3x`);
 - [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
 #### How We Built It

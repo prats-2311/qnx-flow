@@ -81,7 +81,7 @@ With the default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), the priority-10
 |---|---|---|---|
 | **1. Technological Implementation (Tie-Breaker)** | "Does the code reflect real engineering effort and a working, non-trivial implementation that genuinely builds for or runs on QNX?" | - [`src/compiler.py`](src/compiler.py)<br>- [`src/image.py`](src/image.py)<br>- [`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)<br>- [`src/runner.py`](src/runner.py) | - Cross-compiles with QNX SDP 8.0 `qcc` (`x86_64` verified end to end; `aarch64le` verified under QEMU TCG (emulated), smoke suite)<br>- In-guest agent uses `SCHED_FIFO` + `_NTO_TCTL_RUNMASK_GET_AND_SET` read-back (`0x1`), `ChannelCreate`/`MsgSend`/`MsgReceive`/`MsgReply`, `QNX_AB_CASE_HOOKS`, and `/dev/qnxflow` `resmgr_attach`<br>- Synthesizes bootable `ifs.bin` with `mkqnximage` and shuts down via `/proc/boot/shutdown -f -S reboot` |
 | **2. Design** | "Does the project deliver a complete, coherent product experience not just a technical proof of concept?" | - [`qnx-flow`](qnx-flow)<br>- [`src/cli.py`](src/cli.py)<br>- [`src/reporter.py`](src/reporter.py) | - Single CLI entrypoint (`init`, `build`, `test`, `bench`, `ab`, `watch`, `mcp`) plus same JSON from `ab --json` and MCP `qnx_ab_compare`<br>- Outputs readable `A (old)` / `B (new)` A/B tables, JUnit XML, GitHub Step Summary Markdown, and standalone HTML<br>- Any CI job can gate on the exit code; the shipped GitHub Actions workflow (`action.yml`) is untested |
-| **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`eval/v2/PREREGISTRATION.md`](eval/v2/PREREGISTRATION.md)<br>- [`eval/v2/results.json`](eval/v2/results.json)<br>- [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) | - Brings headless test execution and statistical timing gates into developer inner-loops and CI<br>- Catches priority inversion (`steer_refactor_semaphore`, `reg_prio_inversion_sem`, `reg_prio_inversion_noinherit`) via QNX `PTHREAD_PRIO_INHERIT` behavior |
+| **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`README.md`](README.md) (`## Who needs this`)<br>- [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c)<br>- [`eval/v2/results.json`](eval/v2/results.json) | - QNX runs "the systems people bet their lives on, from medical devices and factory floors to trains, robots, and more than 275 million vehicles" ([qnx.devpost.com](https://qnx.devpost.com/)); steer-by-wire and ADAS controllers share state between high-priority control and lower-priority diagnostics (demo is a composite with a simulated CAN load)<br>- Same priority-inversion bug class hit Mars Pathfinder (July 1997, running **VxWorks**, not a QNX incident; fixed by enabling priority inheritance — [Glenn Reeves, JPL](https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html))<br>- Default QNX `pthread_mutex_t` inherits priority, whereas swapping it for an ownerless `sem_t` passes functional checks and only surfaces in timing (`12.96x` lock-wait regression, QEMU (emulated))<br>- One command, one exit code: any CI job running Docker with a licensed SDP can gate on it (shipped GitHub Actions workflow is untested) |
 | **4. Innovation & AI Creativity** | "Creative, non-obvious use of QNX... genuine understanding of problem space" | - [`src/mcp_server.py`](src/mcp_server.py)<br>- [`codelab/README.md`](codelab/README.md) | - Native stdio Model Context Protocol (MCP) server exposing `qnx_build`, `qnx_run_tests`, `qnx_benchmark_latency`, `qnx_ab_compare`, and `qnx_system_info` to AI coding assistants |
 
 ---
@@ -127,8 +127,20 @@ Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
 
 ---
 
-## 6. Related Work
+## 6. Why this is not just a benchmark diff
 
+Prior art in statistical benchmark comparison and CI gating:
+- Google Benchmark [`compare.py`](https://github.com/google/benchmark/blob/main/docs/tools.md) (uses a Mann-Whitney U test);
+- [`cbdr`](https://github.com/asayers/cbdr);
+- RMIT randomized multiple interleaved trials ([arXiv:2405.15610](https://arxiv.org/abs/2405.15610));
+- [CodSpeed](https://codspeed.io/) (CI benchmark noise isolation).
+
+qnx-flow adopts these methods.
+
+What is new here:
+- Both versions run inside **one QNX boot**, on a measurement thread whose `SCHED_FIFO` priority `60` and CPU 0 pin (`runmask=0x1`) are **read back from the kernel and checked by the host**, and the run fails otherwise;
+- It gates on an **RTOS-specific regression** (lost priority inheritance) that functional tests cannot see;
+- **Pre-registered labels** (`eval/labels.jsonl`, `eval/v2/labels.jsonl`) with a published false-alarm bound and pre-predicted misses (`reg_tail_spike` in v1, `v2_tail_2pct_3x` in v2).
 - [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
 ---
@@ -140,6 +152,8 @@ Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
 - **Target Architecture Scope:** `x86_64` verified end to end (full suites + v1/v2 eval + demo); `aarch64le` verified under QEMU TCG (emulated), smoke suite (`--arch aarch64le`, `qemu-system-aarch64 -machine virt -cpu cortex-a57`). Apple Silicon HVF does not boot `aarch64le` (GICv2/GICv3 QEMU assertion; see [`spikes/hvf-aarch64.md`](spikes/hvf-aarch64.md)), and KVM is `x86_64`-only in `qnx-flow`.
 - **Rare-Tail Boundary:** With `--tail` at `q=0.95`, tail spikes occurring in fewer than 5% of calls (e.g., `v2_tail_2pct_3x` at 2%) do not move the 95th percentile and are missed.
 - **Simulated CAN Burst in Demo:** [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) uses a priority-30 CPU spin to simulate a CAN burst; no physical CAN hardware bus is attached.
+- **Timing-Inferred Inheritance:** Inheritance is inferred from timing; no kernel trace (tracelogger) is captured.
+- **Pathfinder Reference Scope:** Pathfinder is cited as the bug class, not as a QNX incident.
 - **CI Runner Requirement:** CI execution requires a self-hosted runner with QNX SDP 8.0 installed and licensed (the same approach used by `qnx-ports/build-files`); hosted `ubuntu-latest` runners do not have QNX SDP binaries or licences.
 - **Telemetry Transport:** Telemetry uses COM1 virtual serial (`-serial stdio`) rather than a virtual NIC / SSH daemon to avoid host TAP/TUN networking privileges.
 - **Redistribution Compliance:** In accordance with the QNX Everywhere non-commercial EULA, proprietary QNX SDP binaries and headers are not bundled in git and must be provided locally via `sdp_path` (`qnx/sdp800`).
