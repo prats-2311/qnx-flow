@@ -217,7 +217,11 @@ For a walkthrough on setting up `qnx-flow` locally, writing same-boot A/B checks
 
 ## AI Disclosure
 
-<<AI_TOOLS_DISCLOSURE — Prateek to approve>>
+**AI tools used:**
+- **Claude Code (Anthropic):** code review, test design (test-first, mutation checks), evaluation design (pre-registered labels), independent reviews of claims and the pitch.
+- **Antigravity (Google, Gemini models):** implementation of the CLI, the in-guest QNX agent, the demos and the docs, from written briefs.
+
+I chose the problem, the scope and the approach, made the design decisions from the options the tools proposed, approved every brief, and required every result to be checked against real QNX runs. Every number comes from a committed log.
 
 ---
 

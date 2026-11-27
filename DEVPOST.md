@@ -101,4 +101,8 @@ The project integrates directly with QNX SDP 8.0 and Neutrino RTOS:
 ---
 
 ### AI Tools Disclosure (Field 29221)
-<<AI_TOOLS_DISCLOSURE — Prateek to approve>>
+**AI tools used:**
+- **Claude Code (Anthropic):** code review, test design (test-first, mutation checks), evaluation design (pre-registered labels), independent reviews of claims and the pitch.
+- **Antigravity (Google, Gemini models):** implementation of the CLI, the in-guest QNX agent, the demos and the docs, from written briefs.
+
+I chose the problem, the scope and the approach, made the design decisions from the options the tools proposed, approved every brief, and required every result to be checked against real QNX runs. Every number comes from a committed log.
