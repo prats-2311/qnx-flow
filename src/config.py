@@ -3,6 +3,17 @@ import json
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+SUPPORTED_ARCHES = ("x86_64", "aarch64le")
+
+
+def validate_target_arch(arch: str) -> str:
+    if arch not in SUPPORTED_ARCHES:
+        raise ValueError(
+            f"Unsupported target_arch {arch!r}; expected one of {', '.join(SUPPORTED_ARCHES)}"
+        )
+    return arch
+
+
 @dataclass
 class QnxConfig:
     project_name: str = "qnx-project"
@@ -13,6 +24,7 @@ class QnxConfig:
     cflags: List[str] = field(default_factory=lambda: ["-O2", "-Wall", "-Iinclude"])
     tests: List[str] = field(default_factory=lambda: ["tests/example_suite.c"])
 
+
 def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxConfig:
     cfg = QnxConfig()
     path = os.path.join(workspace_dir, config_file or "qnx-flow.json")
@@ -22,7 +34,7 @@ def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxCon
             if "project_name" in data:
                 cfg.project_name = data["project_name"]
             if "target_arch" in data:
-                cfg.target_arch = data["target_arch"]
+                cfg.target_arch = validate_target_arch(data["target_arch"])
             if "sdp_path" in data:
                 cfg.sdp_path = data["sdp_path"]
             if "docker_image" in data:
@@ -33,5 +45,5 @@ def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxCon
                 cfg.cflags = list(data["cflags"])
             if "tests" in data:
                 cfg.tests = list(data["tests"])
+    validate_target_arch(cfg.target_arch)
     return cfg
-

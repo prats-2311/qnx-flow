@@ -4,7 +4,7 @@ import sys
 import json
 import time
 from .config import load_config, QnxConfig
-from .compiler import compile_test
+from .compiler import compile_test, is_native_host
 from .image import assemble_test_image
 from .runner import execute_qemu_test
 from .serial_parser import overall_passed
@@ -71,8 +71,21 @@ def cmd_init(args, workspace: str):
     print(f"[qnx-flow] Initialized project with qnx-flow.json and .vscode/tasks.json")
     return 0
 
+def resolve_native_mode(args):
+    native_flag = getattr(args, "native", False)
+    docker_flag = getattr(args, "docker", False)
+    if native_flag and docker_flag:
+        raise ValueError("Cannot specify both --native and --docker")
+    if native_flag:
+        return True
+    if docker_flag:
+        return False
+    return None
+
+
 def cmd_build(args, workspace: str):
     cfg = load_config(workspace, args.config)
+    native = resolve_native_mode(args)
     os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
     
     success = True
@@ -80,20 +93,21 @@ def cmd_build(args, workspace: str):
         bin_name = os.path.splitext(os.path.basename(test_src))[0]
         out_bin = os.path.join("build", bin_name)
         print(f"[qnx-flow] Cross-compiling {test_src} -> {out_bin}...")
-        if not compile_test(workspace, test_src, out_bin, cfg):
+        if not compile_test(workspace, test_src, out_bin, cfg, native=native):
             success = False
             break
             
     return 0 if success else 1
 
-def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path: str = None, markdown_path: str = None, html_path: str = None, quiet: bool = False):
+def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path: str = None, markdown_path: str = None, html_path: str = None, quiet: bool = False, native=None):
     os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
     bin_name = "test_runner"
     out_bin = os.path.join("build", bin_name)
+    use_native = is_native_host(native)
     
     if not quiet:
         print(f"\n[qnx-flow] Step 1/3: Cross-compiling {test_src} (QNX 8.0 {cfg.target_arch})...")
-    if not compile_test(workspace, test_src, out_bin, cfg):
+    if not compile_test(workspace, test_src, out_bin, cfg, native=use_native):
         return {
             "tests": [],
             "summary": {"total": 0, "passed": 0, "failed": 1},
@@ -104,9 +118,10 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
         }
 
     target_dir = os.path.join(workspace, "build", "qemu_target")
+    binary_for_ifs = os.path.abspath(os.path.join(workspace, out_bin)) if use_native else f"/workspace/{out_bin}"
     if not quiet:
         print("[qnx-flow] Step 2/3: Synthesizing QNX IFS boot image...")
-    if not assemble_test_image(workspace, f"/workspace/{out_bin}", target_dir, cfg):
+    if not assemble_test_image(workspace, binary_for_ifs, target_dir, cfg, native=use_native):
         return {
             "tests": [],
             "summary": {"total": 0, "passed": 0, "failed": 1},
@@ -118,7 +133,7 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
 
     if not quiet:
         print("[qnx-flow] Step 3/3: Booting headless QEMU & executing tests...")
-    report = execute_qemu_test(workspace, target_dir, cfg)
+    report = execute_qemu_test(workspace, target_dir, cfg, native=use_native)
 
     if not quiet:
         print_terminal_report(report)
@@ -137,21 +152,24 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
 
 def cmd_test(args, workspace: str):
     cfg = load_config(workspace, args.config)
+    native = resolve_native_mode(args)
     test_src = args.suite or (cfg.tests[0] if cfg.tests else "tests/example_suite.c")
     html_out = getattr(args, "html", None)
-    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, html_path=html_out)
+    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, html_path=html_out, native=native)
     return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
 def cmd_bench(args, workspace: str):
     cfg = load_config(workspace, args.config)
+    native = resolve_native_mode(args)
     bench_src = args.suite or "tests/ipc_benchmark.c"
     html_out = getattr(args, "html", None)
     print(f"[qnx-flow] Running QNX Neutrino Microkernel IPC & Latency Benchmark...")
-    report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown, html_path=html_out)
+    report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown, html_path=html_out, native=native)
     return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
 def cmd_shadow(args, workspace: str):
     cfg = load_config(workspace, args.config)
+    native = resolve_native_mode(args)
     baseline_src = args.baseline or "tests/example_suite.c"
     candidate_src = args.candidate or "tests/test_shadow_hardware.c"
 
@@ -162,11 +180,11 @@ def cmd_shadow(args, workspace: str):
     print(f" Shadow Clone B (Candidate) : {candidate_src}\n")
 
     print("[qnx-flow-shadow] Launching Shadow Clone A (Baseline)...")
-    rep_a = run_test_pipeline(workspace, baseline_src, cfg, quiet=True)
+    rep_a = run_test_pipeline(workspace, baseline_src, cfg, quiet=True, native=native)
     tests_a = {t["name"]: t for t in rep_a.get("tests", [])}
 
     print("[qnx-flow-shadow] Launching Shadow Clone B (Candidate)...")
-    rep_b = run_test_pipeline(workspace, candidate_src, cfg, quiet=True)
+    rep_b = run_test_pipeline(workspace, candidate_src, cfg, quiet=True, native=native)
     tests_b = {t["name"]: t for t in rep_b.get("tests", [])}
 
     print("\n" + "=" * 76)
@@ -208,6 +226,7 @@ def cmd_shadow(args, workspace: str):
 
 def cmd_watch(args, workspace: str):
     cfg = load_config(workspace, args.config)
+    native = resolve_native_mode(args)
     test_src = args.suite or (cfg.tests[0] if cfg.tests else "tests/example_suite.c")
     
     watch_dirs = [os.path.join(workspace, d) for d in ["tests", "include", "src"] if os.path.isdir(os.path.join(workspace, d))]
@@ -230,7 +249,7 @@ def cmd_watch(args, workspace: str):
     print(f"\n[qnx-flow-watch] Watching {len(watch_dirs)} directories for changes. (Press Ctrl+C to stop)")
     print(f"[qnx-flow-watch] Target test suite: {test_src}\n")
 
-    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, native=native)
     last_passed = overall_passed(report, report.get("exit_code", 1))
 
     last_mtime = get_max_mtime()
@@ -243,7 +262,7 @@ def cmd_watch(args, workspace: str):
                 print("\n" + "="*50)
                 print("[qnx-flow-watch] File change detected! Re-executing...")
                 print("="*50)
-                report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+                report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, native=native)
                 last_passed = overall_passed(report, report.get("exit_code", 1))
     except KeyboardInterrupt:
         print("\n[qnx-flow-watch] Stopped watching.")
@@ -274,6 +293,14 @@ def main():
         description="Unified Inner-Loop & Automated CI/CD Test Harness for QNX 8.0"
     )
     parser.add_argument("--config", "-c", help="Path to configuration file (default: qnx-flow.json)")
+    top_mode = parser.add_mutually_exclusive_group()
+    top_mode.add_argument("--native", action="store_true", default=False, help="Run QNX tools natively from PATH without Docker")
+    top_mode.add_argument("--docker", action="store_true", default=False, help="Force running QNX tools inside Docker")
+
+    mode_parent = argparse.ArgumentParser(add_help=False)
+    sub_mode = mode_parent.add_mutually_exclusive_group()
+    sub_mode.add_argument("--native", action="store_true", default=argparse.SUPPRESS, help="Run QNX tools natively from PATH without Docker")
+    sub_mode.add_argument("--docker", action="store_true", default=argparse.SUPPRESS, help="Force running QNX tools inside Docker")
     
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
 
@@ -281,29 +308,29 @@ def main():
     p_init = subparsers.add_parser("init", help="Initialize a new qnx-flow project")
 
     # build
-    p_build = subparsers.add_parser("build", help="Cross-compile tests and project binaries")
+    p_build = subparsers.add_parser("build", parents=[mode_parent], help="Cross-compile tests and project binaries")
 
     # test
-    p_test = subparsers.add_parser("test", help="Run tests inside live QNX 8.0 microkernel")
+    p_test = subparsers.add_parser("test", parents=[mode_parent], help="Run tests inside live QNX 8.0 microkernel")
     p_test.add_argument("--suite", "-s", help="Path to test source file (overrides qnx-flow.json)")
     p_test.add_argument("--junit", "-j", help="Path to export JUnit XML report (e.g., reports/junit.xml)")
     p_test.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
     p_test.add_argument("--html", "-H", help="Path to export interactive HTML dashboard (e.g., reports/report.html)")
 
     # bench
-    p_bench = subparsers.add_parser("bench", help="Run QNX microkernel IPC & latency benchmarks")
+    p_bench = subparsers.add_parser("bench", parents=[mode_parent], help="Run QNX microkernel IPC & latency benchmarks")
     p_bench.add_argument("--suite", "-s", help="Path to benchmark file (default: tests/ipc_benchmark.c)")
     p_bench.add_argument("--junit", "-j", help="Path to export JUnit XML report")
     p_bench.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
     p_bench.add_argument("--html", "-H", help="Path to export interactive HTML dashboard")
 
     # shadow
-    p_shadow = subparsers.add_parser("shadow", help="Run differential shadow benchmark comparing baseline vs candidate")
+    p_shadow = subparsers.add_parser("shadow", parents=[mode_parent], help="Run differential shadow benchmark comparing baseline vs candidate")
     p_shadow.add_argument("--baseline", "-b", help="Baseline test suite (default: tests/example_suite.c)")
     p_shadow.add_argument("--candidate", "-k", help="Candidate test suite (default: tests/test_shadow_hardware.c)")
 
     # watch
-    p_watch = subparsers.add_parser("watch", help="Watch source files and re-run tests on save")
+    p_watch = subparsers.add_parser("watch", parents=[mode_parent], help="Watch source files and re-run tests on save")
     p_watch.add_argument("--suite", "-s", help="Path to test source file")
     p_watch.add_argument("--junit", "-j", help="Path to export JUnit XML report")
     p_watch.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
