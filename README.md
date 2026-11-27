@@ -21,8 +21,8 @@
 
 **`qnx-flow`** wraps the QNX SDP 8.0 toolchain into a single CLI and GitHub Action definition:
 
-1. **Cross-compiles** C/C++ test suites targeting QNX 8.0 (`qcc` for `x86_64` and `aarch64le`).
-2. **Synthesizes** a QNX Image File System (**IFS**) using `mkqnximage` with `/proc/boot/ifs_start.custom` hooks that launch the test binary and call `/proc/boot/shutdown -b -S system`.
+1. **Cross-compiles** C/C++ test suites targeting QNX 8.0 (`qcc`: `x86_64` verified end to end; `aarch64le` compiler flags exist but are untested).
+2. **Synthesizes** a QNX Image File System (**IFS**) using `mkqnximage` with `/proc/boot/ifs_start.custom` hooks that launch the test binary and call `/proc/boot/shutdown -f -S reboot` (paired with QEMU `-no-reboot`).
 3. **Boots** headless QEMU (`qemu-system-x86_64`) without interactive prompts and captures virtual serial (`COM1`) output.
 4. **Measures** cycle counts and QEMU (emulated) microsecond durations inside the guest using QNX `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` via [`include/qnx_test.h`](include/qnx_test.h).
 5. **Exports** terminal summaries, JUnit XML (`--junit`), GitHub Step Summary Markdown (`--markdown` or `$GITHUB_STEP_SUMMARY`), and HTML reports (`--html`).
@@ -41,7 +41,7 @@
                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │   Step 1: QNX SDP 8.0 Cross-Compilation (src/compiler.py)              │
-│   - Invokes qcc -V12.2.0,gcc_ntox86_64 (or aarch64le / _cxx variants)  │
+│   - Invokes qcc -V12.2.0,gcc_ntox86_64 (aarch64le flags untested)      │
 └───────────────────┬────────────────────────────────────────────────────┘
                     │
                     ▼

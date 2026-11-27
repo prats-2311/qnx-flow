@@ -26,7 +26,7 @@ Embedded teams building for real-time operating systems often rely on physical b
 
 #### What It Does
 **`qnx-flow`** packages the QNX SDP 8.0 cross-compilation and QEMU boot pipeline into a single Python CLI and self-hosted GitHub Action workflow:
-1. **Cross-compiles** C/C++ project tests using QNX SDP 8.0 `qcc` (`x86_64` and `aarch64le`).
+1. **Cross-compiles** C/C++ project tests using QNX SDP 8.0 `qcc` (`x86_64` verified end to end; `aarch64le` compiler flags exist but are untested).
 2. **Synthesizes a bootable QNX IFS image** (`mkqnximage`) embedding the microkernel, custom startup hooks (`ifs_start.custom`), and the compiled test binary.
 3. **Boots headless QEMU** (`qemu-system-x86_64`) without interactive prompts and captures virtual serial (`COM1`) output.
 4. **Checks microsecond timing budgets** in QEMU (emulated) execution using QNX `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec`, failing the command when tests fail, crash, or omit a complete report.
@@ -34,8 +34,8 @@ Embedded teams building for real-time operating systems often rely on physical b
 
 #### How It Uses QNX 8.0
 `qnx-flow` integrates directly with QNX SDP 8.0 tooling and kernel APIs:
-- **`qcc` & Toolchain:** Invokes GCC 12.2.0 `qcc` targeting `gcc_ntox86_64` or `gcc_ntoaarch64le` (and `_cxx` variants for C++).
-- **`mkqnximage`:** Builds bootable QEMU IFS images with custom `ifs_files.custom` and `ifs_start.custom` snippets, shutting down via `/proc/boot/shutdown -b -S system`.
+- **`qcc` & Toolchain:** Invokes GCC 12.2.0 `qcc` (`x86_64` verified end to end; `aarch64le` compiler flags exist but are untested).
+- **`mkqnximage`:** Builds bootable QEMU IFS images with custom `ifs_files.custom` and `ifs_start.custom` snippets, shutting down via `/proc/boot/shutdown -f -S reboot`.
 - **QNX Neutrino Microkernel:** Boots QNX Neutrino 8.0 in headless QEMU with serial telemetry capture and tests synchronous `MsgSend` / `MsgReceive` / `MsgReply` and `MsgSendPulse` IPC (`tests/ipc_benchmark.c`).
 - **Microkernel Timing APIs:** [`include/qnx_test.h`](include/qnx_test.h) reads `SYSPAGE_ENTRY(qtime)->cycles_per_sec` and `ClockCycles()` to measure elapsed cycles and QEMU (emulated) microseconds.
 
@@ -89,10 +89,10 @@ Quick Start:
 ### Evidence of QNX Use (Field 29222)
 ```text
 The project integrates directly with QNX SDP 8.0 and Neutrino RTOS:
-1. Target Cross-Compilation: src/compiler.py invokes QNX SDP 8.0 qcc (-V12.2.0,gcc_ntox86_64 or gcc_ntoaarch64le) to produce QNX ELF binaries.
+1. Target Cross-Compilation: src/compiler.py invokes QNX SDP 8.0 qcc (x86_64 verified end to end; aarch64le compiler flags exist but are untested).
 2. IFS Generation: src/image.py configures mkqnximage with custom ifs_files.custom and ifs_start.custom snippets.
 3. Microkernel Timing & IPC: include/qnx_test.h queries SYSPAGE_ENTRY(qtime)->cycles_per_sec and ClockCycles(), and tests/ipc_benchmark.c exercises ChannelCreate, ConnectAttach, MsgSend, MsgReceive, MsgReply, and MsgSendPulse.
-4. Live Runtime Execution: ./qnx-flow test boots QNX Neutrino 8.0 in headless QEMU, runs /proc/boot/test_runner over serial stdio, and calls /proc/boot/shutdown -b -S system.
+4. Live Runtime Execution: ./qnx-flow test boots QNX Neutrino 8.0 in headless QEMU, runs /proc/boot/test_runner over serial stdio, and calls /proc/boot/shutdown -f -S reboot.
 ```
 
 ---
