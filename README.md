@@ -88,7 +88,7 @@ Measure `MsgSend` -> `MsgReceive` -> `MsgReply` and `MsgSendPulse` latencies ins
 
 ### 5. Same-Boot Interleaved A/B Comparison (`qnx-flow ab`) & Steer-by-Wire Demo
 Compare a baseline function and a candidate function in **one QNX boot** using the in-guest agent ([`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)):
-1. **Measurement thread:** Created with `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, and pinned to CPU 0 via `ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1)`. Runs one discarded warm-up pair, then interleaved AB / BA pairs timed with `ClockCycles()` (no printing inside the measurement loop). Actual policy and priority are read back via `pthread_getschedparam()`.
+1. **Measurement thread:** Created with `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, and pinned to CPU 0 via `ThreadCtl`. Runs one discarded warm-up pair, then interleaved AB / BA pairs timed with `ClockCycles()` (printing stays out of the timed loop). Cases with per-call setup/teardown use `QNX_AB_CASE_HOOKS(suite, name, setup_fn, base_fn, cand_fn, teardown_fn, pairs)` so `setup_fn` and `teardown_fn` execute outside the `ClockCycles()` window around each call. Actual policy and priority are read back via `pthread_getschedparam()`.
 2. **Message passing:** After each case, the measurement thread sends the case index over `ChannelCreate` / `ConnectAttach` / `MsgSend` to a lower-priority reporter thread (`priority 10`), separating measurement from serial printing.
 3. **Resource manager:** A dispatch thread attaches `/dev/qnxflow` (`resmgr_attach` with `_RESMGR_FLAG_SELF` plus `iofunc`) exposing live status text; `qnx_flow_run` opens and reads `/dev/qnxflow` after the run and reports `resmgr_read_ok=1`.
 4. **Host-side decision rules & runtime sidecar:** The host parses raw cycle samples (`[QNX-FLOW-AB-SAMPLES]`) and agent proof lines (`[QNX-FLOW-AGENT]`), then runs the two-sided Mann-Whitney U median rule (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) in [`src/abstats.py`](src/abstats.py) / [`src/abharness.py`](src/abharness.py). Passing `--tail` adds the exact binomial + `p95` tail rule (`q = 0.95`, `threshold = 0.25`, `alpha = 0.01`, `min_n = 100`). Passing `--save-log <path>` records the raw serial log alongside `<path>.env.json` (capture-time `accel`, `qemu_argv`, `git_commit`, `suite`, `timestamp`). `--accel kvm` is supported in CLI/config, not yet measured (every timing below is **QEMU (emulated)**):
@@ -104,7 +104,7 @@ Shares a torque-state lock across a priority-60 steering thread, a priority-10 d
 - `steer_ctl_same`: median `47.71 µs` vs `47.60 µs` (`1.00x`, `p=4.28e-02`, QEMU (emulated)) -> **PAR**
 - `steer_refactor_semaphore`: median `47.98 µs` vs `222.63 µs` (`4.64x`, `p=2.49e-13`, QEMU (emulated)) -> **REGRESSION**
 
-Both arms start identical using a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), boosting the priority-10 logger above the simulated CAN burst; swapping the mutex for a `sem_t` drops priority inheritance, letting the simulated CAN burst preempt the logger and delay steering control (`qnx-flow ab` exits `1`).
+Both arms use a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`) initially; swapping the mutex for a `sem_t` drops priority inheritance and delays steering control (`qnx-flow ab` exits `1`).
 
 ### 6. Watch Mode (Inner-Loop)
 Poll local `.c`, `.cpp`, `.h`, `.json`, and `.py` files under `tests/`, `include/`, and `src/` every second and re-run the test pipeline on change:

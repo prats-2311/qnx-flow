@@ -5,9 +5,11 @@
  * qnx_flow_agent.h - In-guest QNX Neutrino 8.0 same-boot A/B measurement agent
  *
  * Why each QNX primitive is used:
- *  - SCHED_FIFO priority (default 60) + _NTO_TCTL_RUNMASK (CPU 0) keep
- *    ClockCycles() measurements stable and free from low-priority preemption or
- *    cross-core clock skew.
+ *  - SCHED_FIFO priority (default 60) + CPU 0 pinning keep ClockCycles()
+ *    measurements stable and free from low-priority preemption or cross-core skew.
+ *  - QNX_AB_CASE_HOOKS runs untimed setup_fn() / teardown_fn() hooks immediately
+ *    before and after each timed call so setup/worker synchronization never
+ *    enters the ClockCycles() window (NULL hooks behave identically to QNX_AB_CASE).
  *  - ChannelCreate / ConnectAttach / MsgSend / MsgReceive / MsgReply separate
  *    cycle-accurate measurement from slow serial printf formatting and I/O.
  *  - resmgr_attach + iofunc expose live progress at /dev/qnxflow the QNX way
@@ -60,8 +62,10 @@ typedef void (*qnx_flow_ab_fn_t)(void);
 
 typedef struct {
     const char *name;
+    qnx_flow_ab_fn_t setup_fn;
     qnx_flow_ab_fn_t base_fn;
     qnx_flow_ab_fn_t cand_fn;
+    qnx_flow_ab_fn_t teardown_fn;
     int pairs;
 } qnx_flow_case_t;
 
@@ -109,15 +113,20 @@ static inline void qnx_flow_init(qnx_flow_suite_t *suite) {
     memset(_qnx_flow_samples_b, 0, sizeof(_qnx_flow_samples_b));
 }
 
-#define QNX_AB_CASE(suite, case_name, baseline_fn, candidate_fn, n_pairs) do { \
+#define QNX_AB_CASE_HOOKS(suite, case_name, setup, baseline_fn, candidate_fn, teardown, n_pairs) do { \
     if ((suite)->num_cases < QNX_FLOW_MAX_CASES) { \
         qnx_flow_case_t *_qc = &(suite)->cases[(suite)->num_cases++]; \
         _qc->name = #case_name; \
+        _qc->setup_fn = (setup); \
         _qc->base_fn = (baseline_fn); \
         _qc->cand_fn = (candidate_fn); \
+        _qc->teardown_fn = (teardown); \
         _qc->pairs = ((n_pairs) > QNX_FLOW_MAX_SAMPLES) ? QNX_FLOW_MAX_SAMPLES : (n_pairs); \
     } \
 } while (0)
+
+#define QNX_AB_CASE(suite, case_name, baseline_fn, candidate_fn, n_pairs) \
+    QNX_AB_CASE_HOOKS(suite, case_name, NULL, baseline_fn, candidate_fn, NULL, n_pairs)
 
 static inline void _qnx_flow_set_status(const char *msg) {
     pthread_mutex_lock(&_qnx_flow_status_lock);
@@ -293,25 +302,43 @@ static inline void _qnx_flow_measure_case(const qnx_flow_case_t *c,
                                           uint64_t *b_out) {
     /* QNX_FLOW_MEASURE_BEGIN */
     if (c->base_fn && c->cand_fn && c->pairs > 0) {
+        if (c->setup_fn) c->setup_fn();
         c->base_fn();
+        if (c->teardown_fn) c->teardown_fn();
+
+        if (c->setup_fn) c->setup_fn();
         c->cand_fn();
+        if (c->teardown_fn) c->teardown_fn();
+
         for (int p = 0; p < c->pairs; p++) {
             if ((p & 1) == 0) {
+                if (c->setup_fn) c->setup_fn();
                 uint64_t a0 = ClockCycles();
                 c->base_fn();
                 uint64_t a1 = ClockCycles();
+                if (c->teardown_fn) c->teardown_fn();
+
+                if (c->setup_fn) c->setup_fn();
                 uint64_t b0 = ClockCycles();
                 c->cand_fn();
                 uint64_t b1 = ClockCycles();
+                if (c->teardown_fn) c->teardown_fn();
+
                 a_out[p] = (a1 >= a0) ? (a1 - a0) : 0;
                 b_out[p] = (b1 >= b0) ? (b1 - b0) : 0;
             } else {
+                if (c->setup_fn) c->setup_fn();
                 uint64_t b0 = ClockCycles();
                 c->cand_fn();
                 uint64_t b1 = ClockCycles();
+                if (c->teardown_fn) c->teardown_fn();
+
+                if (c->setup_fn) c->setup_fn();
                 uint64_t a0 = ClockCycles();
                 c->base_fn();
                 uint64_t a1 = ClockCycles();
+                if (c->teardown_fn) c->teardown_fn();
+
                 b_out[p] = (b1 >= b0) ? (b1 - b0) : 0;
                 a_out[p] = (a1 >= a0) ? (a1 - a0) : 0;
             }
