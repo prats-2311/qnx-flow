@@ -51,10 +51,10 @@ python3 -m unittest discover -s tests/host
 ./qnx-flow ab --suite examples/steer_by_wire_ab.c
 ```
 
-- `steer_ctl_same`: median `47.71 µs` vs `47.60 µs` (`1.00x`, `p=4.28e-02`, QEMU (emulated)) -> **PAR**
-- `steer_refactor_semaphore`: median `47.98 µs` vs `222.63 µs` (`4.64x`, `p=2.49e-13`, QEMU (emulated)) -> **REGRESSION**
+- `steer_ctl_same`: median `15.30 µs` vs `15.34 µs` (`1.00x`, `p=5.16e-01`, QEMU (emulated)) -> **PAR**
+- `steer_refactor_semaphore`: median `15.36 µs` vs `199.17 µs` (`12.96x`, `p=1.41e-14`, QEMU (emulated)) -> **REGRESSION**
 
-With the default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), the priority-10 diagnostics logger is boosted above the priority-30 simulated CAN burst (`PAR`). Replacing the mutex with a `sem_t` disables priority inheritance, so the simulated CAN burst preempts the logger and blocks priority-60 steering control (`REGRESSION`, exits `1`).
+With the default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), the priority-10 diagnostics logger is boosted above the priority-30 simulated CAN burst (`PAR`). Replacing the mutex with a `sem_t` disables priority inheritance, so the simulated CAN burst preempts the logger and blocks priority-60 steering control (`REGRESSION`, exits `1`). An earlier version of this demo timed the whole control step, and skipped the load in the mutex arm (4.64×). It now times only the lock wait, with the load running in both arms. Supporting assets: [`examples/steer_by_wire_functional.c`](examples/steer_by_wire_functional.c) (log [`examples/logs/functional/2026-11-27-tcg.log`](examples/logs/functional/2026-11-27-tcg.log)) and [`examples/steer_by_wire_fixed_ab.c`](examples/steer_by_wire_fixed_ab.c) (log [`examples/logs/fixed/2026-11-27-tcg.log`](examples/logs/fixed/2026-11-27-tcg.log)).
 
 ---
 

@@ -154,12 +154,48 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
 
     return report
 
+def _write_saved_log(save_log: str, workspace: str, suite_src: str, cfg: QnxConfig, use_native: bool, report: dict):
+    log_path = os.path.join(workspace, save_log) if not os.path.isabs(save_log) else save_log
+    os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+    with open(log_path, "w", encoding="utf-8") as f:
+        f.write(report.get("raw_output", ""))
+
+    target_dir = os.path.join(workspace, "build", "qemu_target")
+    raw_argv = report.get("qemu_argv") or build_runner_argv(
+        workspace, target_dir, cfg, native=use_native
+    )
+    ws_abs = os.path.abspath(workspace)
+    home_dir = os.path.expanduser("~")
+    qemu_argv = []
+    for item in raw_argv:
+        s = str(item).replace(ws_abs, "<workspace>")
+        if home_dir and home_dir != "/":
+            s = s.replace(home_dir, "<home>")
+        qemu_argv.append(s)
+
+    env_sidecar = {
+        "arch": cfg.target_arch,
+        "accel": cfg.accel,
+        "qemu_argv": qemu_argv,
+        "git_commit": _detect_git_commit(workspace),
+        "suite": suite_src,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    with open(log_path + ".env.json", "w", encoding="utf-8") as f:
+        json.dump(env_sidecar, f, indent=2)
+    print(f"[qnx-flow] Raw serial log written to: {save_log}")
+
+
 def cmd_test(args, workspace: str):
     cfg = load_config(workspace, args.config)
     native = resolve_native_mode(args)
+    use_native = is_native_host(native)
     test_src = args.suite or (cfg.tests[0] if cfg.tests else "tests/example_suite.c")
     html_out = getattr(args, "html", None)
     report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, html_path=html_out, native=native)
+    save_log = getattr(args, "save_log", None)
+    if save_log:
+        _write_saved_log(save_log, workspace, test_src, cfg, use_native, report)
     return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
 def cmd_bench(args, workspace: str):
@@ -340,35 +376,7 @@ def cmd_ab(args, workspace: str):
 
     save_log = getattr(args, "save_log", None)
     if save_log:
-        log_path = os.path.join(workspace, save_log) if not os.path.isabs(save_log) else save_log
-        os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
-        with open(log_path, "w", encoding="utf-8") as f:
-            f.write(report.get("raw_output", ""))
-
-        target_dir = os.path.join(workspace, "build", "qemu_target")
-        raw_argv = report.get("qemu_argv") or build_runner_argv(
-            workspace, target_dir, cfg, native=use_native
-        )
-        ws_abs = os.path.abspath(workspace)
-        home_dir = os.path.expanduser("~")
-        qemu_argv = []
-        for item in raw_argv:
-            s = str(item).replace(ws_abs, "<workspace>")
-            if home_dir and home_dir != "/":
-                s = s.replace(home_dir, "<home>")
-            qemu_argv.append(s)
-
-        env_sidecar = {
-            "arch": cfg.target_arch,
-            "accel": cfg.accel,
-            "qemu_argv": qemu_argv,
-            "git_commit": _detect_git_commit(workspace),
-            "suite": args.suite,
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }
-        with open(log_path + ".env.json", "w", encoding="utf-8") as f:
-            json.dump(env_sidecar, f, indent=2)
-        print(f"[qnx-flow] Raw serial log written to: {save_log}")
+        _write_saved_log(save_log, workspace, args.suite, cfg, use_native, report)
 
     if args.json:
         json_path = os.path.join(workspace, args.json) if not os.path.isabs(args.json) else args.json
@@ -471,6 +479,7 @@ def main():
     p_test.add_argument("--junit", "-j", help="Path to export JUnit XML report (e.g., reports/junit.xml)")
     p_test.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
     p_test.add_argument("--html", "-H", help="Path to export interactive HTML dashboard (e.g., reports/report.html)")
+    p_test.add_argument("--save-log", help="Path to save raw serial output and .env.json sidecar")
 
     # bench
     p_bench = subparsers.add_parser("bench", parents=[mode_parent], help="Run QNX microkernel IPC & latency benchmarks")

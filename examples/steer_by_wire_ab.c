@@ -1,5 +1,5 @@
 /*
- * Steer-by-wire priority-inversion demo using same-boot A/B comparison.
+ * Steer-by-wire priority-inversion demo using untimed setup/teardown hooks.
  * A steering-control thread shares torque state with a low-priority diagnostics
  * logger while a medium-priority simulated CAN burst load runs on the same CPU.
  * A refactor swaps the pthread mutex for a semaphore "to simplify"; functional
@@ -17,27 +17,15 @@
 #include <string.h>
 #include <sys/neutrino.h>
 #include "qnx_flow_agent.h"
+#include "steer/torque_mutex.c"
+#include "steer/torque_sem.c"
 
-#define DEMO_PAIRS            40
-#define DIAG_HOLD_ITERS       1000
-#define SIM_CAN_BURST_ITERS   60000
-
-enum {
-    LOCK_MODE_MUTEX = 0,
-    LOCK_MODE_SEM = 1
-};
-
-typedef struct {
-    int32_t steering_angle_mdeg;
-    int32_t torque_cmd_mnm;
-    uint32_t seq;
-} torque_state_t;
+#define DEMO_PAIRS          40
+#define DIAG_HOLD_ITERS     1000
+#define SIM_CAN_BURST_ITERS 60000
 
 static torque_state_t g_torque_state = {0, 0, 0};
 static volatile uint32_t g_sink = 0;
-
-static pthread_mutex_t g_torque_mtx;
-static sem_t g_torque_sem;
 
 static sem_t g_diag_go;
 static sem_t g_diag_locked;
@@ -46,11 +34,9 @@ static sem_t g_can_go;
 static sem_t g_can_done;
 static sem_t g_workers_ready;
 
-static volatile int g_lock_mode = LOCK_MODE_MUTEX;
-static volatile sig_atomic_t g_sim_can_burst_active = 0;
 static volatile sig_atomic_t g_demo_stop = 0;
 
-static void diag_update_torque_snapshot(void) {
+static void diag_hold_cs(void) {
     volatile uint32_t x = g_torque_state.seq + 1u;
     for (int i = 0; i < DIAG_HOLD_ITERS; i++) {
         x = (x * 1664525u) + (uint32_t)i;
@@ -68,7 +54,7 @@ static void simulated_can_burst_work(void) {
     g_sink = frame_acc;
 }
 
-/* Low-priority diagnostics logger thread pinned to the same CPU as steering */
+/* Low-priority diagnostics logger acquires both lock primitives across its hold window */
 static void *diag_logger_thread(void *arg) {
     (void)arg;
     ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1);
@@ -79,27 +65,20 @@ static void *diag_logger_thread(void *arg) {
         if (g_demo_stop) {
             break;
         }
-        int mode = g_lock_mode;
-        if (mode == LOCK_MODE_MUTEX) {
-            pthread_mutex_lock(&g_torque_mtx);
-        } else {
-            sem_wait(&g_torque_sem);
-        }
-
+        pthread_mutex_lock(&g_torque_mtx);
+        sem_wait(&g_torque_sem);
         sem_post(&g_diag_locked);
-        diag_update_torque_snapshot();
 
-        if (mode == LOCK_MODE_MUTEX) {
-            pthread_mutex_unlock(&g_torque_mtx);
-        } else {
-            sem_post(&g_torque_sem);
-        }
+        diag_hold_cs();
+
+        sem_post(&g_torque_sem);
+        pthread_mutex_unlock(&g_torque_mtx);
         sem_post(&g_diag_done);
     }
     return NULL;
 }
 
-/* Medium-priority simulated CAN burst worker pinned to the same CPU */
+/* Medium-priority simulated CAN burst worker always executes when released */
 static void *simulated_can_burst_thread(void *arg) {
     (void)arg;
     ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1);
@@ -110,46 +89,32 @@ static void *simulated_can_burst_thread(void *arg) {
         if (g_demo_stop) {
             break;
         }
-        if (g_sim_can_burst_active) {
-            simulated_can_burst_work();
-        }
+        simulated_can_burst_work();
         sem_post(&g_can_done);
     }
     return NULL;
 }
 
-static void run_steer_control_step(int mode) {
-    g_lock_mode = mode;
-    g_sim_can_burst_active = 1;
-    __asm__ volatile("" ::: "memory");
-
+/* Untimed setup: ensure logger holds locks and simulated CAN burst is runnable */
+static void setup_step(void) {
     sem_post(&g_diag_go);
     sem_wait(&g_diag_locked);
-
-    /* Simulated CAN burst becomes runnable while logger holds the torque lock */
     sem_post(&g_can_go);
-    if (mode == LOCK_MODE_MUTEX) {
-        pthread_mutex_lock(&g_torque_mtx);
-        g_sink ^= (uint32_t)g_torque_state.torque_cmd_mnm;
-        pthread_mutex_unlock(&g_torque_mtx);
-    } else {
-        sem_wait(&g_torque_sem);
-        g_sink ^= (uint32_t)g_torque_state.torque_cmd_mnm;
-        sem_post(&g_torque_sem);
-    }
+}
 
-    g_sim_can_burst_active = 0;
-    __asm__ volatile("" ::: "memory");
+/* Untimed teardown: wait for both workers before the next sample */
+static void teardown_step(void) {
     sem_wait(&g_can_done);
     sem_wait(&g_diag_done);
 }
 
-static void steer_ctl_mutex(void) {
-    run_steer_control_step(LOCK_MODE_MUTEX);
+/* Timed regions isolate only the steering lock wait and torque update */
+static void steer_lock_mutex(void) {
+    g_sink ^= (uint32_t)torque_mutex_apply(&g_torque_state, 1500);
 }
 
-static void steer_ctl_semaphore(void) {
-    run_steer_control_step(LOCK_MODE_SEM);
+static void steer_lock_sem(void) {
+    g_sink ^= (uint32_t)torque_sem_apply(&g_torque_state, 1500);
 }
 
 static int spawn_pinned_fifo_worker(pthread_t *tid, void *(*fn)(void *), int prio) {
@@ -192,13 +157,12 @@ int main(void) {
     sem_wait(&g_workers_ready);
     sem_wait(&g_workers_ready);
 
-    QNX_AB_CASE(&suite, steer_ctl_same, steer_ctl_mutex, steer_ctl_mutex, DEMO_PAIRS);
-    QNX_AB_CASE(&suite, steer_refactor_semaphore, steer_ctl_mutex, steer_ctl_semaphore, DEMO_PAIRS);
+    QNX_AB_CASE_HOOKS(&suite, steer_ctl_same, setup_step, steer_lock_mutex, steer_lock_mutex, teardown_step, DEMO_PAIRS);
+    QNX_AB_CASE_HOOKS(&suite, steer_refactor_semaphore, setup_step, steer_lock_mutex, steer_lock_sem, teardown_step, DEMO_PAIRS);
 
     int rc = qnx_flow_run(&suite);
 
     g_demo_stop = 1;
-    g_sim_can_burst_active = 0;
     __asm__ volatile("" ::: "memory");
     sem_post(&g_diag_go);
     sem_post(&g_can_go);
