@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 import argparse
+import glob
 import hashlib
 import json
 import os
+import platform
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List
@@ -11,8 +14,14 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from src.abharness import verdicts_from_samples  # noqa: E402
+from src.agentcheck import agent_failures  # noqa: E402
 from src.evalscore import score  # noqa: E402
 from src.serial_parser import parse_serial  # noqa: E402
+
+THRESHOLD = 0.10
+ALPHA = 0.01
+MIN_N = 10
 
 
 def sha256_file(path: str) -> str:
@@ -28,9 +37,78 @@ def load_labels(path: str) -> List[Dict[str, Any]]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+def _detect_host() -> str:
+    cpu = ""
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if res.returncode == 0:
+                cpu = res.stdout.strip()
+        except Exception:
+            pass
+    os_info = f"{platform.system()} {platform.release()} {platform.machine()}"
+    return f"{cpu} ({os_info})" if cpu else os_info
+
+
+def _detect_sdp_version() -> str:
+    pattern = os.path.join(
+        ROOT, "qnx", "sdp800", ".packages", "metadata", "com.qnx.qnx800", "*", "ResourceDescriptor.afd"
+    )
+    for path in sorted(glob.glob(pattern)):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            mv = (data.get("properties") or {}).get("com.qnx.marketingVersion")
+            ver = data.get("version")
+            if mv and ver:
+                return f"{ver} ({mv})"
+            if ver:
+                return str(ver)
+        except Exception:
+            pass
+    return "unknown"
+
+
+def _detect_git_commit() -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except Exception:
+        pass
+    return "unknown"
+
+
+def _detect_qemu_version() -> str:
+    try:
+        res = subprocess.run(
+            ["docker", "run", "--rm", "--platform", "linux/amd64", "qnx-dev", "qemu-system-x86_64", "--version"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip().splitlines()[0]
+    except Exception:
+        pass
+    return "unknown"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Score a real QNX serial log against labelled regression/control cases."
+        description="Score a real QNX serial log against pre-registered labels using raw A/B samples."
     )
     parser.add_argument(
         "--log",
@@ -46,6 +124,16 @@ def main() -> int:
         "--out",
         default=os.path.join("eval", "results.json"),
         help="Path to write scored JSON output (default: eval/results.json).",
+    )
+    parser.add_argument(
+        "--accelerator",
+        default="QEMU TCG (emulated)",
+        help="Execution accelerator label (default: QEMU TCG (emulated)).",
+    )
+    parser.add_argument(
+        "--qemu-version",
+        default=None,
+        help="QEMU version string override (otherwise detected if Docker is accessible).",
     )
     args = parser.parse_args()
 
@@ -73,8 +161,19 @@ def main() -> int:
         return 1
 
     labels = load_labels(args.labels)
-    measured = dict(report.get("ab_verdicts", {}))
+    ab_samples = report.get("ab_samples", {})
+    verdicts = verdicts_from_samples(ab_samples, THRESHOLD, ALPHA, MIN_N)
+    measured = {name: res["verdict"] for name, res in verdicts.items()}
     scores = score(labels, measured)
+    failures = agent_failures(report, expected_cases=len(ab_samples))
+
+    environment = {
+        "accelerator": args.accelerator,
+        "host": _detect_host(),
+        "qemu_version": args.qemu_version if args.qemu_version is not None else _detect_qemu_version(),
+        "sdp_version": _detect_sdp_version(),
+        "git_commit": _detect_git_commit(),
+    }
 
     out_data = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -82,10 +181,19 @@ def main() -> int:
         "log_sha256": sha256_file(args.log),
         "labels_path": args.labels,
         "labels_sha256": sha256_file(args.labels),
+        "decision_rule": {
+            "threshold": THRESHOLD,
+            "alpha": ALPHA,
+            "min_n": MIN_N,
+        },
+        "environment": environment,
         "complete": report["complete"],
         "crashed": report["crashed"],
+        "agent": report.get("agent", {}),
+        "agent_failures": failures,
         "scores": scores,
         "measured": measured,
+        "verdicts": verdicts,
         "labels": labels,
     }
 
