@@ -40,7 +40,9 @@ Embedded teams building for real-time operating systems often rely on physical b
 - **Microkernel Timing & Isolation APIs:** [`include/qnx_test.h`](include/qnx_test.h) and [`include/qnx_flow_agent.h`](include/qnx_flow_agent.h) query `SYSPAGE_ENTRY(qtime)->cycles_per_sec` and `ClockCycles()`, with `QNX_AB_CASE_HOOKS` running untimed setup/teardown around each call.
 
 #### Evaluation
-Pre-registered v1 (`22` cases × `40` pairs: `tp=10`, `tn=11`, `fp=0`, `fn=1` predicted tail miss; `eval/results.json`) and v2 (`18` cases × `200` pairs with `--tail`: `tp=8`, `tn=9`, `fp=0`, `fn=1` predicted `2%` tail miss; `eval/v2/results.json`) runs and raw serial logs are published under `eval/` for QEMU TCG (emulated).
+Pre-registered v1 (`22` cases × `40` pairs: `tp=10`, `tn=11`, `fp=0`, `fn=1` predicted tail miss; `eval/results.json`) and v2 (`18` cases × `200` pairs with `--tail`: `tp=8`, `tn=9`, `fp=0`, `fn=1` predicted `2%` tail miss; `eval/v2/results.json`) runs and raw serial logs are published under `eval/` for QEMU TCG (emulated). Note: v1's two priority-inversion cases timed the whole step, and cancelled the medium-priority load in the inheritance arm; they show the effect but overstate the ratio. v1 is published as run.
+
+In the steer-by-wire priority-inversion demo (`examples/steer_by_wire_ab.c`), swapping `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`) for `sem_t` passes functional checks (`examples/steer_by_wire_functional.c`) but triggers a `12.96x` regression (`15.36 µs` vs `199.17 µs` QEMU (emulated), `p=1.41e-14`) in lock wait under a simulated CAN burst (`examples/logs/2026-11-27-tcg.log`). An earlier version of this demo timed the whole control step and skipped the simulated CAN load in the mutex arm (4.64×). It now times only the steering thread's lock wait, with the load running in both arms.
 
 #### Related Work
 - [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
