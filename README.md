@@ -1,6 +1,7 @@
 # qnx-flow
 
-> **Unified Inner-Loop Developer CLI & Headless QEMU Runner for QNX Neutrino RTOS 8.0**
+> **Catch the refactor that makes your real-time thread wait, before it merges.**
+> Unified Inner-Loop Developer CLI & Headless QEMU Runner for QNX Neutrino RTOS 8.0
 
 [![QNX SDP 8.0](https://img.shields.io/badge/QNX_SDP-8.0-blue.svg)](https://qnx.software)
 [![Microkernel](https://img.shields.io/badge/Architecture-Neutrino_Microkernel-green.svg)](https://blackberry.qnx.com)
@@ -202,6 +203,18 @@ Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py) (chart
 | `v2_ctl_code_layout` | `identical` | PAR / FASTER | 1.01x | 6.62e-03 | 1.01x | PAR | **PAR** | TN |
 | `v2_ctl_tail_both` | `tail_control` | PAR / FASTER | 1.00x | 9.65e-01 | 1.07x | PAR | **PAR** | TN |
 | `v2_faster_cpu_15pct` | `faster` | PAR / FASTER | 0.85x | 3.87e-53 | 0.86x | PAR | **FASTER** | TN |
+
+---
+
+## Failure modes
+
+| Situation | What qnx-flow prints | Exit code |
+|---|---|---|
+| No SDP / toolchain found or compile failure (default Docker mode without mounted `qnxsdp-env.sh`) | `[qnx-flow] Cross-compilation failed for` (plus compiler or environment stderr) | `1` |
+| IFS image synthesis fails (mkqnximage error) | `[qnx-flow] Image synthesis failed:` (plus mkqnximage stderr) | `1` |
+| QEMU boot timeout or incomplete serial report | `INCOMPLETE: [QNX-FLOW-REPORT-END] was not received.` | `1` |
+| Agent check failed (scheduling policy, priority, CPU mask, `/dev/qnxflow`, IPC batches, or QNX OS identity) | `AGENT CHECK: FAILED` followed by each failing reason | `1` |
+| Microkernel trap / guest crash during test execution | `CRASH DETECTED:` with the reported signal or trap reason | `1` |
 
 ---
 

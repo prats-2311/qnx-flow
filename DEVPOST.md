@@ -8,7 +8,7 @@ Copy and paste these exact fields into the Devpost submission form at [qnx.devpo
 `qnx-flow`
 
 ### Tagline
-One-command local testing and headless QEMU CI runner for QNX Neutrino 8.0.
+Catch the refactor that makes your real-time thread wait, before it merges.
 
 ### Selected Category
 **Developer Tooling & Host Tools**
