@@ -7,6 +7,7 @@ from .config import load_config, QnxConfig
 from .compiler import compile_test
 from .image import assemble_test_image
 from .runner import execute_qemu_test
+from .serial_parser import overall_passed
 from .reporter import print_terminal_report, export_junit_xml, export_github_summary, export_html_report
 
 def cmd_init(args, workspace: str):
@@ -93,13 +94,27 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
     if not quiet:
         print(f"\n[qnx-flow] Step 1/3: Cross-compiling {test_src} (QNX 8.0 {cfg.target_arch})...")
     if not compile_test(workspace, test_src, out_bin, cfg):
-        return {"summary": {"failed": 1, "total": 1}, "tests": []}
+        return {
+            "tests": [],
+            "summary": {"total": 0, "passed": 0, "failed": 1},
+            "crashed": False,
+            "crash_reason": "",
+            "complete": False,
+            "exit_code": 1,
+        }
 
     target_dir = os.path.join(workspace, "build", "qemu_target")
     if not quiet:
         print("[qnx-flow] Step 2/3: Synthesizing QNX IFS boot image...")
     if not assemble_test_image(workspace, f"/workspace/{out_bin}", target_dir, cfg):
-        return {"summary": {"failed": 1, "total": 1}, "tests": []}
+        return {
+            "tests": [],
+            "summary": {"total": 0, "passed": 0, "failed": 1},
+            "crashed": False,
+            "crash_reason": "",
+            "complete": False,
+            "exit_code": 1,
+        }
 
     if not quiet:
         print("[qnx-flow] Step 3/3: Booting headless QEMU & executing tests...")
@@ -125,8 +140,7 @@ def cmd_test(args, workspace: str):
     test_src = args.suite or (cfg.tests[0] if cfg.tests else "tests/example_suite.c")
     html_out = getattr(args, "html", None)
     report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown, html_path=html_out)
-    summary = report.get("summary", {})
-    return 0 if (summary.get("failed", 0) == 0 and summary.get("total", 0) > 0) else 1
+    return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
 def cmd_bench(args, workspace: str):
     cfg = load_config(workspace, args.config)
@@ -134,8 +148,7 @@ def cmd_bench(args, workspace: str):
     html_out = getattr(args, "html", None)
     print(f"[qnx-flow] Running QNX Neutrino Microkernel IPC & Latency Benchmark...")
     report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown, html_path=html_out)
-    summary = report.get("summary", {})
-    return 0 if (summary.get("failed", 0) == 0 and summary.get("total", 0) > 0) else 1
+    return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
 def cmd_shadow(args, workspace: str):
     cfg = load_config(workspace, args.config)
@@ -217,7 +230,8 @@ def cmd_watch(args, workspace: str):
     print(f"\n[qnx-flow-watch] Watching {len(watch_dirs)} directories for changes. (Press Ctrl+C to stop)")
     print(f"[qnx-flow-watch] Target test suite: {test_src}\n")
 
-    run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+    report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+    last_passed = overall_passed(report, report.get("exit_code", 1))
 
     last_mtime = get_max_mtime()
     try:
@@ -229,10 +243,11 @@ def cmd_watch(args, workspace: str):
                 print("\n" + "="*50)
                 print("[qnx-flow-watch] File change detected! Re-executing...")
                 print("="*50)
-                run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+                report = run_test_pipeline(workspace, test_src, cfg, args.junit, args.markdown)
+                last_passed = overall_passed(report, report.get("exit_code", 1))
     except KeyboardInterrupt:
         print("\n[qnx-flow-watch] Stopped watching.")
-        return 0
+        return 0 if last_passed else 1
 
 def cmd_mcp(args, workspace: str):
     if getattr(args, "config", False):

@@ -14,6 +14,7 @@ from typing import Dict, Any, List
 from .config import load_config, QnxConfig
 from .compiler import compile_test
 from .cli import run_test_pipeline
+from .serial_parser import overall_passed
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 
@@ -158,23 +159,27 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
             suite = args.get("suite")
             export_junit = args.get("export_junit", True)
             junit_path = os.path.join(workspace, "reports", "junit.xml") if export_junit else None
-            
+
             results = run_test_pipeline(workspace, suite, cfg, junit_path=junit_path, quiet=True)
             summary = results.get("summary", {})
             total = summary.get("total", 0)
             failed = summary.get("failed", 0)
             passed = summary.get("passed", 0)
-            trap = summary.get("trap")
-            
+            crashed = results.get("crashed", False)
+            crash_reason = results.get("crash_reason", "")
+            ok = overall_passed(results, results.get("exit_code", 1))
+
             report_lines = [
                 f"=== QNX Neutrino 8.0 Test Results ({suite}) ===",
-                f"Status: {'PASSED' if failed == 0 and not trap else 'FAILED'}",
+                f"Status: {'PASSED' if ok else 'FAILED'}",
                 f"Total: {total} | Passed: {passed} | Failed: {failed}"
             ]
-            if trap:
-                report_lines.append(f"CRASH TRAP: {trap}")
+            if not results.get("complete", False):
+                report_lines.append("INCOMPLETE: [QNX-FLOW-REPORT-END] was not received.")
+            if crashed:
+                report_lines.append(f"CRASH: {crash_reason}")
             for t in results.get("tests", []):
-                lat = f" (latency: {t['latency_us']:.2f} µs)" if "latency_us" in t else ""
+                lat = f" (latency: {t['us']:.2f} µs)" if "us" in t else ""
                 report_lines.append(f"  [{t['status']}] {t['name']}{lat}")
 
             return {
@@ -187,19 +192,20 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
                             "text": "\n".join(report_lines)
                         }
                     ],
-                    "isError": failed > 0 or bool(trap)
+                    "isError": not ok
                 }
             }
 
         elif name == "qnx_benchmark_latency":
             suite = args.get("benchmark_suite", "tests/ipc_benchmark.c")
             results = run_test_pipeline(workspace, suite, cfg, quiet=True)
+            ok = overall_passed(results, results.get("exit_code", 1))
             report_lines = [
                 "=== QNX Neutrino 8.0 Microkernel IPC Latency Benchmark ===",
                 "Operation: MsgSend / MsgReceive / MsgReply Channel Round-trip"
             ]
             for t in results.get("tests", []):
-                lat = f" | Latency: {t['latency_us']:.2f} µs" if "latency_us" in t else ""
+                lat = f" | Latency: {t['us']:.2f} µs" if "us" in t else ""
                 report_lines.append(f"  [{t['status']}] {t['name']}{lat}")
 
             return {
@@ -212,7 +218,7 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
                             "text": "\n".join(report_lines)
                         }
                     ],
-                    "isError": results.get("summary", {}).get("failed", 0) > 0
+                    "isError": not ok
                 }
             }
 
@@ -220,6 +226,7 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
             device_type = args.get("device_type", "automotive_can")
             suite = "tests/test_shadow_hardware.c"
             results = run_test_pipeline(workspace, suite, cfg, quiet=True)
+            ok = overall_passed(results, results.get("exit_code", 1))
             report_lines = [
                 f"=== QNX Shadow Hardware Verification: {device_type} ===",
                 f"Virtual In-Memory Bus Simulation on QNX 8.0 Target"
@@ -237,7 +244,7 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
                             "text": "\n".join(report_lines)
                         }
                     ],
-                    "isError": results.get("summary", {}).get("failed", 0) > 0
+                    "isError": not ok
                 }
             }
 

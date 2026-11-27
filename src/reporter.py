@@ -1,5 +1,6 @@
 import os
 from typing import Dict, Any, List
+from .serial_parser import overall_passed
 
 def print_terminal_report(report: Dict[str, Any]):
     tests = report.get("tests", [])
@@ -26,7 +27,7 @@ def print_terminal_report(report: Dict[str, Any]):
         print(f" \033[91m[CRASH DETECTED] Microkernel Trap / Signal: {crash_reason}\033[0m")
 
     print("-" * 68)
-    if summary["failed"] == 0 and summary["total"] > 0 and not crashed:
+    if overall_passed(report, report.get("exit_code", 0)):
         print(f" \033[92mOVERALL: ALL {summary['total']} TESTS PASSED\033[0m")
     else:
         print(f" \033[91mOVERALL: {summary['failed']} FAILED / {summary['total']} TOTAL\033[0m")
@@ -63,7 +64,7 @@ def export_github_summary(report: Dict[str, Any], output_path: str = None):
     crashed = report.get("crashed", False)
     crash_reason = report.get("crash_reason", "")
 
-    all_passed = (summary["failed"] == 0 and summary["total"] > 0 and not crashed)
+    all_passed = overall_passed(report, report.get("exit_code", 0))
     status_badge = "🟢 **PASS**" if all_passed else "🔴 **FAIL**"
 
     lines = [
@@ -104,7 +105,7 @@ def export_html_report(report: Dict[str, Any], output_path: str):
     crashed = report.get("crashed", False)
     crash_reason = report.get("crash_reason", "")
 
-    all_passed = (summary["failed"] == 0 and summary["total"] > 0 and not crashed)
+    all_passed = overall_passed(report, report.get("exit_code", 0))
     status_color = "#10b981" if all_passed else "#ef4444"
     status_text = "ALL TESTS PASSED" if all_passed else "FAILURES DETECTED"
 
