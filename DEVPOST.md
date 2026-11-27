@@ -8,55 +8,53 @@ Copy and paste these exact fields into the Devpost submission form at [qnx.devpo
 `qnx-flow`
 
 ### Tagline
-One-command local testing and automated headless CI/CD for QNX Neutrino 8.0.
+One-command local testing and headless QEMU CI runner for QNX Neutrino 8.0.
 
 ### Selected Category
 **Developer Tooling & Host Tools**
 
 ### Bonus Category
-**Best Codelab / Tutorial**  
+**Best Codelab / Tutorial**
 *Codelab URL:* `https://github.com/<your-username>/qnx-flow/blob/main/codelab/README.md`
 
 ---
 
-### Text Description (~440 words)
+### Text Description
 
 #### Inspiration & The Real-Time Problem
-In safety-critical embedded systems—from automotive software-defined vehicles (SDVs) to surgical robotics—real-time determinism is not an optional optimization; it is a core safety requirement. Yet while cloud and web developers enjoy instant Continuous Integration (CI) and automated pull request gates, embedded developers building for real-time operating systems have historically been stranded behind manual hardware flashing benches, heavy GUI IDEs, and brittle deployment scripts. When a 200-microsecond timing regression slips into an automotive steering-assist or sensor pipeline, it often goes undetected until late-stage vehicle integration.
+Embedded teams building for real-time operating systems often rely on physical bench hardware or manual GUI tools, making fast inner-loop testing and automated Continuous Integration difficult. When a timing regression slips into a control loop or IPC path, catching it late during hardware integration is costly.
 
 #### What It Does
-**`qnx-flow`** bridges modern DevSecOps with the microkernel architecture of **QNX 8.0 (QNX Everywhere)**. It provides a unified developer CLI and a drop-in GitHub Action that:
-1. **Cross-compiles** project code and test suites using QNX SDP 8.0 `qcc` for `x86_64` and `aarch64le`.
-2. **Synthesizes an in-memory QNX IFS image** (`mkifs` / `mkqnximage`) embedding the microkernel and automated test harness hooks.
-3. **Boots headless QEMU** in under 12 seconds, executing tests inside the live QNX Neutrino microkernel.
-4. **Asserts microsecond timing budgets** using hardware `ClockCycles()`, automatically failing CI pull requests when latency regressions occur.
-5. **Exports standard JUnit XML and TAP reports**, integrating natively into the GitHub Actions UI.
+**`qnx-flow`** packages the QNX SDP 8.0 cross-compilation and QEMU boot pipeline into a single Python CLI and self-hosted GitHub Action workflow:
+1. **Cross-compiles** C/C++ project tests using QNX SDP 8.0 `qcc` (`x86_64` and `aarch64le`).
+2. **Synthesizes a bootable QNX IFS image** (`mkqnximage`) embedding the microkernel, custom startup hooks (`ifs_start.custom`), and the compiled test binary.
+3. **Boots headless QEMU** (`qemu-system-x86_64`) without interactive prompts and captures virtual serial (`COM1`) output.
+4. **Checks microsecond timing budgets** in QEMU (emulated) execution using QNX `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec`, failing the command when tests fail, crash, or omit a complete report.
+5. **Exports standard JUnit XML, GitHub Step Summary Markdown, and HTML reports**, integrating into self-hosted CI runners.
 
 #### How It Uses QNX 8.0
-`qnx-flow` deeply integrates with the core technologies of QNX SDP 8.0:
-- **`qcc` & Toolchain:** Invokes the GCC 12.2.0 cross-compiler targeting `gcc_ntox86_64` and dynamic linking against `/usr/lib/ldqnx-64.so.2`.
-- **`mkifs` & `mkqnximage`:** Automatically generates custom bootable Image File Systems with custom `ifs_files` and startup triggers in `ifs_start.custom`.
-- **QNX Neutrino Microkernel (`procnto`):** Boots the real OS kernel in headless QEMU with serial telemetry capture.
-- **Microkernel Timing APIs:** Our test framework [`include/qnx_test.h`](include/qnx_test.h) queries `SYSPAGE_ENTRY(qtime)->cycles_per_sec` and `ClockCycles()` to achieve cycle-accurate execution and IPC latency profiling.
+`qnx-flow` integrates directly with QNX SDP 8.0 tooling and kernel APIs:
+- **`qcc` & Toolchain:** Invokes GCC 12.2.0 `qcc` targeting `gcc_ntox86_64` or `gcc_ntoaarch64le` (and `_cxx` variants for C++).
+- **`mkqnximage`:** Builds bootable QEMU IFS images with custom `ifs_files.custom` and `ifs_start.custom` snippets, shutting down via `/proc/boot/shutdown -b -S system`.
+- **QNX Neutrino Microkernel:** Boots QNX Neutrino 8.0 in headless QEMU with serial telemetry capture and tests synchronous `MsgSend` / `MsgReceive` / `MsgReply` and `MsgSendPulse` IPC (`tests/ipc_benchmark.c`).
+- **Microkernel Timing APIs:** [`include/qnx_test.h`](include/qnx_test.h) reads `SYSPAGE_ENTRY(qtime)->cycles_per_sec` and `ClockCycles()` to measure elapsed cycles and QEMU (emulated) microseconds.
 
-#### Proof & Measured Evaluation
-We evaluated `qnx-flow` across **50 real-time workload test cases** (spanning IPC message passing, scheduling barriers, memory management, and math transforms) with **5 injected latency regression traps**:
-- **Regressions Caught:** **5 / 5 (100.0%)**
-- **False Alarm Rate:** **0.0%**
-- **Local QEMU Boot + Test Duration:** **<12 seconds**
+#### Evaluation
+An honest, pre-registered evaluation is being built; results will be published from `eval/` with the raw QNX serial logs.
 
-All benchmark data and the evaluation runner are committed under [`eval/`](eval/).
+#### Related Work
+- [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
 #### How We Built It
-`qnx-flow` was built in Python 3 with zero third-party dependencies to run seamlessly across developer workstations (macOS Apple Silicon, Linux, Windows) and standard cloud GitHub runners via Docker. The target assertion framework is a lightweight, zero-overhead C header. It also features a native Model Context Protocol (MCP) server over stdio (`./qnx-flow mcp`), enabling AI coding assistants (Claude Code, Cursor, Antigravity) to cross-compile, boot, test, and profile QNX microkernel code directly from chat.
+`qnx-flow` is implemented with the Python 3 standard library only (zero third-party dependencies) alongside a lightweight C header (`include/qnx_test.h`). It invokes QNX SDP 8.0 either natively when `qcc` is on `PATH` or inside a local Docker container (`qnx-dev`), and exposes an MCP stdio server (`./qnx-flow mcp`) for AI coding assistants.
 
 #### What's Next
-Adding hardware-in-the-loop (HIL) automated flashing runners for Raspberry Pi 4/5 targets, and expanded tracing integration with QNX `tracelogger`.
+Adding a same-boot interleaved A/B harness for timing comparisons under QEMU noise, real seeded regression cases in `eval/`, and hardware-in-the-loop targets.
 
 ---
 
 ### Built With
-`qcc`, `mkifs`, `mkqnximage`, `qnx-everywhere`, `qnx-sdp-8.0`, `neutrino-rtos`, `qemu`, `github-actions`, `model-context-protocol`, `mcp`, `c`, `python`
+`qcc`, `mkqnximage`, `qnx-everywhere`, `qnx-sdp-8.0`, `neutrino-rtos`, `qemu`, `github-actions`, `model-context-protocol`, `mcp`, `c`, `python`
 
 ---
 
@@ -69,29 +67,32 @@ Quick Start:
 1. Clone the repository:
    git clone https://github.com/<your-username>/qnx-flow.git && cd qnx-flow
 
-2. Ensure Docker Desktop / Engine is running.
+2. Provide a licensed local QNX SDP 8.0 installation at qnx/sdp800 (and qnx/dot-qnx),
+   and build the Docker image from qnx/Dockerfile (or source qnxsdp-env.sh natively on Linux).
 
 3. Run the automated test suite in one command:
    ./qnx-flow test --junit reports/junit.xml
 
-4. Run the 50-case evaluation benchmark:
-   ./eval/run_eval.py
+4. Run the host-side unit tests:
+   python3 -m unittest discover -s tests/host
 
-5. In GitHub Actions, simply add:
-   - uses: prateeksrivastava/qnx-flow@v1
+5. In GitHub Actions, run on a self-hosted runner that has QNX SDP 8.0 installed
+   and licensed (the same way qnx-ports/build-files does it), using the local action:
+   - uses: ./
      with:
        config: 'qnx-flow.json'
+       junit-report: 'reports/junit.xml'
 ```
 
 ---
 
 ### Evidence of QNX Use (Field 29222)
 ```text
-The project demonstrates direct, deep integration with QNX 8.0:
-1. Target Cross-Compilation: src/compiler.py invokes QNX SDP 8.0 qcc (-V12.2.0,gcc_ntox86_64) producing native QNX ELF binaries dynamically linked to /usr/lib/ldqnx-64.so.2.
-2. In-Memory IFS Generation: src/image.py uses QNX mkqnximage and mkifs to synthesize bootable ifs.bin files with custom hooks in ifs_start.custom.
-3. Microkernel Timing APIs: include/qnx_test.h queries SYSPAGE_ENTRY(qtime)->cycles_per_sec from the QNX syspage and reads ClockCycles() from the Neutrino microkernel to assert microsecond latency budgets.
-4. Live Runtime Proof: The demo video and ./qnx-flow test execution trace show QNX Neutrino 8.0 booting from SeaBIOS in headless QEMU, executing test suites in user space, and invoking /proc/boot/shutdown -b -S system.
+The project integrates directly with QNX SDP 8.0 and Neutrino RTOS:
+1. Target Cross-Compilation: src/compiler.py invokes QNX SDP 8.0 qcc (-V12.2.0,gcc_ntox86_64 or gcc_ntoaarch64le) to produce QNX ELF binaries.
+2. IFS Generation: src/image.py configures mkqnximage with custom ifs_files.custom and ifs_start.custom snippets.
+3. Microkernel Timing & IPC: include/qnx_test.h queries SYSPAGE_ENTRY(qtime)->cycles_per_sec and ClockCycles(), and tests/ipc_benchmark.c exercises ChannelCreate, ConnectAttach, MsgSend, MsgReceive, MsgReply, and MsgSendPulse.
+4. Live Runtime Execution: ./qnx-flow test boots QNX Neutrino 8.0 in headless QEMU, runs /proc/boot/test_runner over serial stdio, and calls /proc/boot/shutdown -b -S system.
 ```
 
 ---
@@ -105,4 +106,3 @@ The project demonstrates direct, deep integration with QNX 8.0:
 ```text
 Antigravity / Claude Code was used for tooling orchestration, test harness scaffolding, and documentation drafting. All system architecture, real-time testing design, and verification were directed and validated by the author.
 ```
-

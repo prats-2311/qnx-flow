@@ -1,37 +1,34 @@
-# Codelab: Automating QNX Neutrino 8.0 CI/CD & Real-Time Verification in GitHub Actions
+# Codelab: Automating QNX Neutrino 8.0 Testing & Self-Hosted GitHub Actions CI
 
-**Author:** Prateek Srivastava  
-**Target Platform:** QNX Software Development Platform (SDP) 8.0 / QNX Everywhere  
-**Category:** Best Codelab / Tutorial (Bonus Prize Target)  
-**Time to Complete:** ~25 minutes  
+**Author:** Prateek Srivastava
+**Target Platform:** QNX Software Development Platform (SDP) 8.0 / QNX Everywhere
+**Category:** Best Codelab / Tutorial (Bonus Prize Target)
 
 ---
 
 ## 1. Overview & Objectives
 
-In safety-critical systems (automotive SDVs, surgical robotics, industrial automation), real-time determinism is not an optional optimization—it is a functional safety requirement. While modern cloud development teams rely on Continuous Integration (CI) and fast pull request feedback loops, embedded RTOS development has historically remained locked behind manual bench hardware, GUI-heavy IDEs, and brittle deployment scripts.
-
-In this codelab, you will learn how to:
-1. Cross-compile C/C++ applications for **QNX Neutrino RTOS 8.0** using `qcc` in a containerized environment.
-2. Synthesize an in-memory Image File System (**IFS**) image using QNX `mkifs` and `mkqnximage`.
+In safety-critical embedded projects, automated test execution and timing regression checks belong in the same CI loop as host code. In this codelab, you will learn how to:
+1. Write a C test suite for **QNX Neutrino RTOS 8.0** using `ClockCycles()` and `SYSPAGE_ENTRY(qtime)`.
+2. Cross-compile with `qcc` and synthesize an Image File System (**IFS**) using `mkqnximage`.
 3. Boot a headless QNX 8.0 virtual machine under **QEMU** without manual interactive prompts.
-4. Execute real-time test suites that assert hard microsecond deadlines using QNX `ClockCycles()`.
-5. Integrate the entire workflow into **GitHub Actions** with standard JUnit test reports and automated pull request gates.
+4. Export JUnit XML, Markdown, and HTML reports from parsed serial output.
+5. Wire the workflow into a **self-hosted GitHub Actions** runner with QNX SDP 8.0 installed and licensed.
 
 ---
 
 ## 2. Prerequisites
 
 - A GitHub repository containing your QNX project source code.
-- Basic familiarity with C and POSIX APIs.
-- A workstation with Docker (Linux, macOS with Apple Silicon, or Windows).
-- A free **QNX Everywhere** license (accessible at [qnx.software](https://qnx.software)).
+- Basic familiarity with C and POSIX / QNX APIs.
+- Docker (Linux, macOS, or Windows) with a local `qnx-dev` image built from `qnx/Dockerfile`, **or** a Linux/Windows host with QNX SDP 8.0 sourced on `PATH`.
+- A licensed **QNX Everywhere** / QNX SDP 8.0 installation (accessible at [qnx.software](https://qnx.software)).
 
 ---
 
 ## 3. Step 1: Writing a QNX Real-Time Test
 
-QNX Neutrino is a true microkernel operating system. Unlike generic Linux distributions where timing jitter is unpredictable without PREEMPT_RT patches, QNX provides cycle-accurate timing interfaces through the system page.
+QNX Neutrino exposes a cycle-level hardware counter via `ClockCycles()` and the clock rate via `SYSPAGE_ENTRY(qtime)->cycles_per_sec`.
 
 Create a file named `tests/my_realtime_test.c`:
 
@@ -40,7 +37,7 @@ Create a file named `tests/my_realtime_test.c`:
 #include <sys/neutrino.h>
 #include "qnx_test.h"
 
-/* Critical function: Must complete within 150 microseconds */
+/* Critical function: budget checked against QEMU (emulated) elapsed microseconds */
 static const char *test_sensor_processing(void) {
     volatile int checksum = 0;
     for (int i = 0; i < 2000; i++) {
@@ -66,13 +63,13 @@ int main(void) {
 ```
 
 ### How Timing Assertion Works
-`qnx_test.h` queries `SYSPAGE_ENTRY(qtime)->cycles_per_sec` to obtain the processor's exact frequency. It sandwiches the test invocation between calls to `ClockCycles()`. If elapsed microseconds exceed the budget (e.g., `150.0 µs`), the test fails automatically.
+`qnx_test.h` queries `SYSPAGE_ENTRY(qtime)->cycles_per_sec` to obtain the timer frequency, reads `ClockCycles()` before and after the test function, and converts elapsed cycles to microseconds. Note that when executed inside QEMU, measurements reflect QEMU (emulated) timing rather than bare-metal hardware latency.
 
 ---
 
 ## 4. Step 2: Configuring `qnx-flow`
 
-Create a `qnx-flow.json` file in your repository root:
+Create a `qnx-flow.json` file in your repository root (or run `./qnx-flow init`):
 
 ```json
 {
@@ -90,24 +87,24 @@ Create a `qnx-flow.json` file in your repository root:
 
 ## 5. Step 3: Running Tests Locally
 
-Run the complete pipeline from your terminal with a single command:
+Run the pipeline from your terminal:
 
 ```bash
 ./qnx-flow test --junit reports/junit.xml
 ```
 
-You will see:
-1. `qcc` cross-compiling the binary targeting `x86_64` QNX Neutrino.
-2. `mkqnximage` packaging the IFS image.
-3. Headless QEMU booting and outputting a rich terminal summary:
+`qnx-flow` will:
+1. Cross-compile the binary with `qcc` targeting `x86_64` QNX Neutrino.
+2. Package the IFS image with `mkqnximage` and custom snippets (`ifs_files.custom`, `ifs_start.custom`).
+3. Boot headless `qemu-system-x86_64`, parse `[QNX-FLOW-REPORT-START]` ... `[QNX-FLOW-REPORT-END]` lines over serial stdio, and print a summary table:
 
 ```text
 ====================================================================
-                  QNX 8.0 TEST & BENCHMARK REPORT                   
+                  QNX 8.0 TEST & BENCHMARK REPORT
 ====================================================================
- TEST NAME                        | STATUS   | CYCLES     | LATENCY 
+ TEST NAME                        | STATUS   | CYCLES     | LATENCY
 --------------------------------------------------------------------
- test_sensor_processing           | PASS     | 84,210     | 84.72 µs
+ test_sensor_processing           | PASS     | <cycles>   | <us> µs
 --------------------------------------------------------------------
  OVERALL: ALL 1 TESTS PASSED
 ====================================================================
@@ -115,9 +112,11 @@ You will see:
 
 ---
 
-## 6. Step 4: Adding the GitHub Actions CI Workflow
+## 6. Step 4: Adding a Self-Hosted GitHub Actions CI Workflow
 
-Now, automate this check on every commit and pull request. Create `.github/workflows/qnx-ci.yml`:
+Because QNX SDP 8.0 binaries and licences are proprietary and not present on GitHub's hosted `ubuntu-latest` runners, CI requires a **self-hosted runner with QNX SDP 8.0 installed and licensed** (the same way [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files) sets up its runner environment).
+
+Create `.github/workflows/qnx-ci.yml`:
 
 ```yaml
 name: QNX 8.0 Real-Time CI Verification
@@ -130,14 +129,14 @@ on:
 
 jobs:
   qnx-verify:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Execute QNX Flow Test Harness
-        uses: prateeksrivastava/qnx-flow@v1
+        uses: ./
         with:
           config: 'qnx-flow.json'
           junit-report: 'reports/junit.xml'
@@ -150,14 +149,12 @@ jobs:
           path: reports/junit.xml
 ```
 
-When an engineer introduces an unoptimized loop or a priority inversion that exceeds your microsecond budget, GitHub Actions will catch it before the code ever merges to `main`.
+When a change fails a test, exceeds its timing budget, crashes the guest process, or times out before printing `[QNX-FLOW-REPORT-END]`, the workflow exits non-zero and blocks merge.
 
 ---
 
-## 7. Conclusion & Next Steps
+## 7. Related Work & Next Steps
 
-You now have a modern, automated DevSecOps pipeline for QNX Neutrino RTOS 8.0. You can:
-- Add hardware-in-the-loop (HIL) targets using the Raspberry Pi 4/5 `aarch64le` architecture.
-- Expand your suite with QNX IPC message-passing tests (`MsgSend`, `MsgReceive`).
-- Monitor cycle-accurate latency regressions continuously across team branches.
-
+- **Related work:** [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files) provides a Docker SDP environment and GitHub Actions for building QNX ports. `qnx-flow` differs by running tests **on the QNX kernel** and gating on timing regressions.
+- **Evaluation:** An honest, pre-registered evaluation is being built; results will be published from `eval/` with the raw QNX serial logs.
+- **Next steps:** Expand your suite with QNX IPC message-passing tests (`MsgSend`, `MsgReceive`) as shown in `tests/ipc_benchmark.c`.

@@ -1,31 +1,31 @@
-# Judge Guide & 90-Second Verification: `qnx-flow`
+# Judge Guide & Verification: `qnx-flow`
 
-Welcome, QNX Hackathon Judges! This document provides a **90-second path** to verify our project's claims, code architecture, and runtime execution.
+Welcome, QNX Hackathon Judges. This document points directly to the files and commands needed to inspect and run `qnx-flow`.
 
 ---
 
-## 1. The 90-Second Fast Path
+## 1. Verification Commands
 
-To see `qnx-flow` cross-compile, synthesize an IFS image, boot headless QEMU, and assert real-time latency budgets on QNX Neutrino 8.0:
+Assuming Docker (`qnx-dev` built from [`qnx/Dockerfile`](qnx/Dockerfile)) and a licensed local QNX SDP 8.0 tree at `qnx/sdp800` (with credentials in `qnx/dot-qnx`), or a host with QNX SDP sourced on `PATH`:
 
 ```bash
-# 1. Run the live QNX 8.0 microkernel test harness:
+# 1. Cross-compile, build IFS, boot QNX 8.0 in headless QEMU, and export JUnit XML:
 ./qnx-flow test --junit reports/junit.xml
 
-# 2. Run the QNX microkernel IPC & latency benchmark (MsgSend/MsgReply/MsgSendPulse):
+# 2. Run the QNX microkernel IPC benchmark (MsgSend/MsgReply/MsgSendPulse):
 ./qnx-flow bench
 
-# 3. Run the Differential Shadow Benchmark (Baseline vs Candidate Shadow Clones):
+# 3. Run baseline vs candidate sequentially in separate QEMU boots:
 ./qnx-flow shadow
 
-# 4. Verify Model Context Protocol (MCP) server for AI coding agents:
+# 4. Inspect Model Context Protocol (MCP) tool definitions over stdio:
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./qnx-flow mcp
 
-# 5. Run the 50-case real-time benchmark evaluation:
-./eval/run_eval.py
+# 5. Run host-side Python unit tests:
+python3 -m unittest discover -s tests/host
 ```
 
-Expected result: Complete QNX microkernel boot in **<12 seconds**, passing tests in microsecond precision, flagging the intentional 759.68 µs regression on `test_realtime_buffer`, and writing standard `reports/junit.xml`.
+`./qnx-flow test` compiles `tests/example_suite.c`, runs `mkqnximage`, boots `qemu-system-x86_64`, captures `[QNX-FLOW-REPORT-START]` ... `[QNX-FLOW-REPORT-END]` serial markers with `ClockCycles()` / QEMU (emulated) microsecond measurements, shuts down the guest cleanly, and writes `reports/junit.xml`.
 
 ---
 
@@ -33,28 +33,31 @@ Expected result: Complete QNX microkernel boot in **<12 seconds**, passing tests
 
 | Judging Criterion | What the Rules Ask | Where to Verify in Repository | Evidence / Call Sites |
 |---|---|---|---|
-| **1. Technological Implementation (Tie-Breaker)** | "Does the code reflect real engineering effort and a working, non-trivial implementation that genuinely builds for or runs on QNX?" | - [`src/compiler.py`](src/compiler.py#L10)<br>- [`src/image.py`](src/image.py#L12)<br>- [`include/qnx_test.h`](include/qnx_test.h#L30)<br>- [`src/runner.py`](src/runner.py#L15) | - Cross-compiles with QNX SDP 8.0 `qcc` (`-V12.2.0,gcc_ntox86_64`)<br>- Dynamic linking against `/usr/lib/ldqnx-64.so.2`<br>- Automatic `mkifs` / `mkqnximage` synthesis<br>- Live headless QEMU execution of QNX Neutrino microkernel (`procnto-smp-instr`) |
-| **2. Design** | "Does the project deliver a complete, coherent product experience not just a technical proof of concept?" | - [`qnx-flow`](qnx-flow)<br>- [`src/cli.py`](src/cli.py)<br>- [`action.yml`](action.yml)<br>- [`.github/workflows/qnx-ci.yml`](.github/workflows/qnx-ci.yml) | - Unified CLI with subcommands: `init`, `build`, `test`<br>- Drop-in 3-line GitHub Action for cloud CI<br>- Color-coded terminal summaries with cycle counts<br>- Native JUnit XML export for GitHub UI integration |
-| **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`include/qnx_test.h`](include/qnx_test.h#L52)<br>- [`tests/example_suite.c`](tests/example_suite.c#L35)<br>- [`eval/results.json`](eval/results.json) | - Solves the critical gap of automated CI for QNX Everywhere developers<br>- Catches microsecond timing regressions before code merges to production vehicles / medical devices |
-| **4. Innovation & AI Creativity** | "Creative, non-obvious use of QNX... genuine understanding of problem space" | - [`src/mcp_server.py`](src/mcp_server.py)<br>- [`action.yml`](action.yml)<br>- [`codelab/README.md`](codelab/README.md) | - **World's first QNX 8.0 Model Context Protocol (MCP) Server** enabling AI coding agents (Claude Code, Cursor, Antigravity) to cross-compile, boot, test, and profile QNX microkernel code directly from chat.<br>- Innovation Move 3 (Borrowed discipline): Bringing modern cloud-native inner-loop developer tooling (`cargo watch` / GitHub Actions) to microkernel RTOS |
+| **1. Technological Implementation (Tie-Breaker)** | "Does the code reflect real engineering effort and a working, non-trivial implementation that genuinely builds for or runs on QNX?" | - [`src/compiler.py`](src/compiler.py)<br>- [`src/image.py`](src/image.py)<br>- [`include/qnx_test.h`](include/qnx_test.h)<br>- [`src/runner.py`](src/runner.py) | - Cross-compiles with QNX SDP 8.0 `qcc` (`-V12.2.0,gcc_ntox86_64` / `gcc_ntoaarch64le`)<br>- Synthesizes bootable `ifs.bin` with `mkqnximage` and custom snippets (`ifs_files.custom`, `ifs_start.custom`)<br>- Executes user-space tests on QNX Neutrino in headless QEMU and shuts down via `/proc/boot/shutdown -b -S system` |
+| **2. Design** | "Does the project deliver a complete, coherent product experience not just a technical proof of concept?" | - [`qnx-flow`](qnx-flow)<br>- [`src/cli.py`](src/cli.py)<br>- [`src/reporter.py`](src/reporter.py)<br>- [`action.yml`](action.yml) | - Single CLI entrypoint with `init`, `build`, `test`, `bench`, `shadow`, `watch`, `mcp`<br>- Outputs terminal summary, JUnit XML, GitHub Step Summary Markdown, and standalone HTML report<br>- GitHub Action (`action.yml`) intended for self-hosted runners with QNX SDP 8.0 installed and licensed |
+| **3. Potential Impact** | "Credible, specific case for solving a real problem in a market QNX serves... and why a real-time foundation like QNX is the right choice" | - [`include/qnx_test.h`](include/qnx_test.h)<br>- [`tests/ipc_benchmark.c`](tests/ipc_benchmark.c)<br>- [`eval/run_eval.py`](eval/run_eval.py) | - Brings headless test execution and timing checks into developer inner-loops and CI<br>- Uses QNX `SYSPAGE_ENTRY(qtime)->cycles_per_sec` and `ClockCycles()` inside the guest |
+| **4. Innovation & AI Creativity** | "Creative, non-obvious use of QNX... genuine understanding of problem space" | - [`src/mcp_server.py`](src/mcp_server.py)<br>- [`codelab/README.md`](codelab/README.md) | - Native stdio Model Context Protocol (MCP) server exposing `qnx_build`, `qnx_run_tests`, `qnx_benchmark_latency`, `qnx_shadow_test`, and `qnx_system_info` to AI coding assistants |
 
 ---
 
-## 3. Headline Evaluation Numbers
+## 3. Evaluation Status
 
-From our committed evaluation across 50 real-time workload cases ([`eval/results.json`](eval/results.json)):
-
-- **Total Cases Evaluated:** 50 (spanning IPC message passing, scheduling barriers, memory management, math, and crypto)
-- **Injected Latency Regression Traps:** 5
-- **Regressions Caught:** **5 / 5 (100.0%)**
-- **False Alarm Rate:** **0.0%**
-- **End-to-End Boot & Test Execution Time:** **~10.8 to 11.6 seconds**
+An honest, pre-registered evaluation is being built; results will be published from `eval/` with the raw QNX serial logs.
 
 ---
 
-## 4. Honest Limits & Known Scope
+## 4. Related Work
 
-- **Default Target Architecture:** Configured for `x86_64` under headless QEMU. Support for `aarch64le` cross-compilation is built into `qcc` flags (`-V12.2.0,gcc_ntoaarch64le`).
-- **Telemetry Transport:** Telemetry uses COM1 virtual serial (`-serial stdio`) rather than a virtual NIC / SSH daemon to guarantee <1 second startup times and avoid host TAP/TUN networking privileges.
-- **Redistribution Compliance:** In accordance with the QNX Everywhere non-commercial EULA, proprietary QNX SDP binaries and headers are not bundled directly in this repository; they are mounted dynamically via local SDP installation or container volume.
+- [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
+---
+
+## 5. Honest Limits & Known Scope
+
+- **Emulated Execution:** Current `src/runner.py` executes `qemu-system-x86_64` inside Docker; reported microsecond timings are QEMU (emulated) measurements subject to host scheduler jitter, not bare-metal deterministic hardware timings.
+- **Target Architecture Scope:** `src/compiler.py` supports both `x86_64` and `aarch64le` `qcc` variants, while `src/runner.py` currently invokes `qemu-system-x86_64`.
+- **Sequential `shadow` Runs:** `qnx-flow shadow` runs the baseline and candidate images sequentially in two separate QEMU invocations rather than concurrently or in a single interleaved boot.
+- **Synthetic Hardware Header:** `include/qnx_shadow_hw.h` provides deterministic in-memory structs (`qnx_shadow_can_poll`, `qnx_shadow_imu_poll`), not `/dev/shadow/*` resource managers.
+- **CI Runner Requirement:** CI execution requires a self-hosted runner with QNX SDP 8.0 installed and licensed (the same approach used by `qnx-ports/build-files`); hosted `ubuntu-latest` runners do not have QNX SDP binaries or licences.
+- **Telemetry Transport:** Telemetry uses COM1 virtual serial (`-serial stdio`) rather than a virtual NIC / SSH daemon to avoid host TAP/TUN networking privileges.
+- **Redistribution Compliance:** In accordance with the QNX Everywhere non-commercial EULA, proprietary QNX SDP binaries and headers are not bundled in git and must be provided locally via `sdp_path` (`qnx/sdp800`).
