@@ -86,25 +86,23 @@ Measure `MsgSend` -> `MsgReceive` -> `MsgReply` and `MsgSendPulse` latencies ins
 ./qnx-flow bench
 ```
 
-### 5. Sequential Baseline vs Candidate Comparison (`qnx-flow shadow`)
-Run a baseline test file and a candidate test file one after the other in separate QEMU (emulated) boots and print a per-test latency delta table:
+### 5. Same-Boot Interleaved A/B Comparison (`qnx-flow ab`)
+Compare a baseline function and a candidate function in **one QNX boot** using the in-guest agent ([`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)):
+1. **Measurement thread:** Created with `PTHREAD_EXPLICIT_SCHED`, `SCHED_FIFO` priority `60`, and pinned to CPU 0 via `ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1)`. Runs one discarded warm-up pair, then interleaved AB / BA pairs timed with `ClockCycles()` (no printing inside the measurement loop). Actual policy and priority are read back via `pthread_getschedparam()`.
+2. **Message passing:** After each case, the measurement thread sends the case index over `ChannelCreate` / `ConnectAttach` / `MsgSend` to a lower-priority reporter thread (`priority 10`), separating measurement from serial printing.
+3. **Resource manager:** A dispatch thread attaches `/dev/qnxflow` (`resmgr_attach` with `_RESMGR_FLAG_SELF` plus `iofunc`) exposing live status text; `qnx_flow_run` opens and reads `/dev/qnxflow` after the run and reports `resmgr_read_ok=1`.
+4. **Host-side decision rule:** The host parses raw cycle samples (`[QNX-FLOW-AB-SAMPLES]`) and agent proof lines (`[QNX-FLOW-AGENT]`), then runs a two-sided Mann-Whitney U test (`threshold = 0.10`, `alpha = 0.01`, `min_n = 10`) in [`src/abstats.py`](src/abstats.py) / [`src/abharness.py`](src/abharness.py):
 ```bash
-./qnx-flow shadow --baseline tests/example_suite.c --candidate tests/test_shadow_hardware.c
+./qnx-flow ab --suite tests/live_ab_smoke.c --json reports/ab.json
 ```
 
-### 6. Synthetic CAN & IMU Header Stubs
-[`include/qnx_shadow_hw.h`](include/qnx_shadow_hw.h) provides deterministic in-memory synthetic CAN (`0x120`, `0x130`, `0x140`) and 6-axis IMU poll helpers compiled into user-space test binaries:
-```bash
-./qnx-flow test --suite tests/test_shadow_hardware.c
-```
-
-### 7. Watch Mode (Inner-Loop)
+### 6. Watch Mode (Inner-Loop)
 Poll local `.c`, `.cpp`, `.h`, `.json`, and `.py` files under `tests/`, `include/`, and `src/` every second and re-run the test pipeline on change:
 ```bash
 ./qnx-flow watch
 ```
 
-### 8. Model Context Protocol (MCP) Server for AI Coding Agents
+### 7. Model Context Protocol (MCP) Server for AI Coding Agents
 `qnx-flow` includes an MCP server over stdio (`./qnx-flow mcp`):
 
 ```bash
@@ -120,7 +118,7 @@ Print the client configuration snippet with:
 * `qnx_build`: Cross-compile C/C++ source code with SDP 8.0 `qcc`.
 * `qnx_run_tests`: Synthesize IFS, boot headless QEMU, and parse serial test reports.
 * `qnx_benchmark_latency`: Run the `MsgSend` / `MsgReceive` / `MsgSendPulse` benchmark suite.
-* `qnx_shadow_test`: Run synthetic CAN and IMU test cases (`tests/test_shadow_hardware.c`).
+* `qnx_ab_compare`: Run a same-boot interleaved A/B suite (`tests/live_ab_smoke.c`) and return statistical verdicts and agent checks.
 * `qnx_system_info`: Return local `qnx-flow.json` configuration and supported architectures.
 
 **Report Format:**
@@ -177,7 +175,13 @@ jobs:
 
 ## Evaluation
 
-An honest, pre-registered evaluation is being built; results will be published from `eval/` with the raw QNX serial logs.
+A pre-registered 22-case evaluation ([`eval/PREREGISTRATION.md`](eval/PREREGISTRATION.md), [`eval/labels.jsonl`](eval/labels.jsonl)) was executed once on QNX Neutrino 8.0 under **QEMU TCG (emulated)** (`Apple M4 Max`, `QEMU emulator version 6.2.0`, SDP `8.0.0.00141T202311271501L`):
+
+- **Artifacts:** [`eval/seeded_cases.c`](eval/seeded_cases.c), raw serial log [`eval/logs/2026-11-27-qemu-tcg.log`](eval/logs/2026-11-27-qemu-tcg.log), scored output [`eval/results.json`](eval/results.json).
+- **Results (from `eval/results.json`):** `tp=10`, `tn=11`, `fp=0`, `fn=1`, `missing=0` (`catch_rate_pct=90.9%`, `false_alarm_rate_pct=0.0%`), `agent_failures=[]`.
+- **Detected regressions (`10 / 11`):** CPU scaling (`reg_cpu_25pct`, `reg_cpu_50pct`, `reg_cpu_2x`), allocation (`reg_malloc_in_loop`), kernel yield (`reg_kernel_call_per_item`), IPC (`reg_msgsend_roundtrip`), 16 KiB copy (`reg_memcpy_extra`), `snprintf` formatting (`reg_log_formatting`), and both priority-inversion cases (`reg_prio_inversion_sem`, `reg_prio_inversion_noinherit`).
+- **Expected miss (`1 / 11`):** `reg_tail_spike` (every 10th call 3x slower) was scored `PAR` (`median_ratio=0.992`), matching the pre-registered prediction for a median-based test.
+- **Controls (`11 / 11`):** All `ctl_*` (including `ctl_below_threshold_5pct` and `ctl_prio_inheritance_both`) scored `PAR`, and both `faster_*` cases scored `FASTER`.
 
 ---
 
