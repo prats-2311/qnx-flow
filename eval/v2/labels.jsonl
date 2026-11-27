@@ -1,0 +1,18 @@
+{"name": "v2_cpu_12pct", "expected_regression": true, "category": "cpu_sweep", "rationale": "Candidate runs the shared ~60k-cycle CPU workload for 1.12x the iterations. Just above the 10% threshold; may be missed (stated in advance)."}
+{"name": "v2_cpu_15pct", "expected_regression": true, "category": "cpu_sweep", "rationale": "Same workload, 1.15x iterations."}
+{"name": "v2_cpu_20pct", "expected_regression": true, "category": "cpu_sweep", "rationale": "Same workload, 1.20x iterations."}
+{"name": "v2_cpu_25pct", "expected_regression": true, "category": "cpu_sweep", "rationale": "Same workload, 1.25x iterations (repeats v1's hardest catch at n=200)."}
+{"name": "v2_mem_15pct", "expected_regression": true, "category": "mem_sweep", "rationale": "Candidate copies 1.15x the bytes of the baseline's 16 KiB memcpy workload."}
+{"name": "v2_mem_25pct", "expected_regression": true, "category": "mem_sweep", "rationale": "Candidate copies 1.25x the bytes."}
+{"name": "v2_tail_10pct_3x", "expected_regression": true, "category": "tail_latency", "rationale": "Same workload; every 10th candidate call does 3x the work. Median unchanged; the tail rule should flag it."}
+{"name": "v2_tail_20pct_2x", "expected_regression": true, "category": "tail_latency", "rationale": "Same workload; every 5th candidate call does 2x the work."}
+{"name": "v2_tail_2pct_3x", "expected_regression": true, "category": "tail_latency", "rationale": "Same workload; every 50th candidate call does 3x the work. A real regression rarer than 5% of calls, which the p95 rule cannot see: expected miss (stated in advance)."}
+{"name": "v2_cpu_5pct", "expected_regression": false, "category": "below_threshold", "rationale": "Candidate does 1.05x the work; below the 10% threshold, must not be flagged."}
+{"name": "v2_cpu_8pct", "expected_regression": false, "category": "below_threshold", "rationale": "Candidate does 1.08x the work; below the threshold."}
+{"name": "v2_mem_8pct", "expected_regression": false, "category": "below_threshold", "rationale": "Candidate copies 1.08x the bytes; below the threshold."}
+{"name": "v2_ctl_identical_cpu", "expected_regression": false, "category": "identical", "rationale": "Same function in both arms (A/A), CPU workload."}
+{"name": "v2_ctl_identical_mem", "expected_regression": false, "category": "identical", "rationale": "Same function in both arms (A/A), memcpy workload."}
+{"name": "v2_ctl_identical_noisy", "expected_regression": false, "category": "identical", "rationale": "Same high-variance, data-dependent function in both arms with the same input sequence (A/A)."}
+{"name": "v2_ctl_code_layout", "expected_regression": false, "category": "identical", "rationale": "Two textually identical functions at different addresses."}
+{"name": "v2_ctl_tail_both", "expected_regression": false, "category": "tail_control", "rationale": "Both arms have the same every-10th-call 3x spike; the tail rule must not flag identical tails."}
+{"name": "v2_faster_cpu_15pct", "expected_regression": false, "category": "faster", "rationale": "Candidate does 0.85x the work; an optimisation must not be flagged."}

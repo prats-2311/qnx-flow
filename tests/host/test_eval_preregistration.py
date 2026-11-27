@@ -105,11 +105,13 @@ class PreregistrationTests(unittest.TestCase):
         if not tracked:
             self.skipTest("results.json not committed yet")
 
-        def first_commit(path):
+        def added_in(path):
+            # Newest commit that added the path: a simulated results.json existed in 63d9af6
+            # and was deleted in ed60043, so the oldest addition is not the current file.
             out = git("log", "--diff-filter=A", "--format=%H", "--", path).stdout.split()
-            return out[-1] if out else None
+            return out[0] if out else None
 
-        labels_c, results_c = first_commit("eval/labels.jsonl"), first_commit("eval/results.json")
+        labels_c, results_c = added_in("eval/labels.jsonl"), added_in("eval/results.json")
         self.assertIsNotNone(labels_c)
         self.assertNotEqual(labels_c, results_c, "labels and results added in the same commit")
         self.assertEqual(git("merge-base", "--is-ancestor", labels_c, results_c).returncode, 0)

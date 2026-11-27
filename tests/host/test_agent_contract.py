@@ -91,6 +91,10 @@ class AgentFailureTests(unittest.TestCase):
     def test_runmask_must_be_set(self):
         self.assertFailsOn("runmask", [GOOD[0].replace(" runmask=0x1", ""), *GOOD[1:]])
 
+    def test_failed_pin_reports_zero_mask_and_fails(self):
+        # The agent prints runmask=0x0 when ThreadCtl(_NTO_TCTL_RUNMASK) fails.
+        self.assertFailsOn("runmask", self.replace("runmask=0x1", "runmask=0x0"))
+
 
 class AgentSourceTests(unittest.TestCase):
     """The agent is header-only C (include/qnx_flow_agent.h), like include/qnx_test.h."""
