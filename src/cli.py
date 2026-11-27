@@ -253,7 +253,7 @@ def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool 
 
     ab_samples = report.get("ab_samples", {})
     verdicts = verdicts_from_samples(ab_samples, tail=tail)
-    failures = agent_failures(report, expected_cases=len(ab_samples))
+    failures = agent_failures(report, expected_cases=len(ab_samples), require_os=True)
     ok = ab_passed(report, report.get("exit_code", 1), verdicts) and len(failures) == 0
     exit_code = 0 if ok else 1
 
@@ -332,10 +332,11 @@ def _print_ab_report(payload, report):
         for f in failures:
             print(f"   - {f}")
     else:
+        os_str = f" os={agent.get('sysname')} {agent.get('release', '')}".rstrip() if agent.get("sysname") else ""
         print(
             f" AGENT CHECK: OK (policy={agent.get('measure_policy')} prio={agent.get('measure_prio')} "
             f"reporter={agent.get('reporter_prio')} runmask={agent.get('runmask')} "
-            f"resmgr={agent.get('resmgr')} batches={agent.get('msgsend_batches')})"
+            f"resmgr={agent.get('resmgr')} batches={agent.get('msgsend_batches')}{os_str})"
         )
     if report.get("crashed"):
         print(f" CRASH DETECTED: {report.get('crash_reason')}")

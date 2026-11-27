@@ -22,6 +22,7 @@
 #include <sys/neutrino.h>
 #include <sys/netmgr.h>
 #include <sys/syspage.h>
+#include <sys/utsname.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
@@ -516,6 +517,15 @@ static inline int qnx_flow_run(qnx_flow_suite_t *suite) {
            QNX_FLOW_RESMGR_PATH, resmgr_read_ok);
     printf("[QNX-FLOW-AGENT] msgsend_batches=%d cps=%" PRIu64 "\n",
            ctx.msgsend_batches, (uint64_t)SYSPAGE_ENTRY(qtime)->cycles_per_sec);
+    {
+        struct utsname uts;
+        if (uname(&uts) == 0) {
+            printf("[QNX-FLOW-AGENT] sysname=%s release=%s machine=%s\n",
+                   uts.sysname, uts.release, uts.machine);
+        } else {
+            printf("[QNX-FLOW-AGENT] sysname=unknown release=unknown machine=unknown\n");
+        }
+    }
     printf("[QNX-FLOW-SUMMARY] total=0 passed=0 failed=0\n");
     printf("[QNX-FLOW-REPORT-END]\n");
     fflush(stdout);

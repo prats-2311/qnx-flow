@@ -5,6 +5,7 @@ def agent_failures(
     report: Dict[str, Any],
     expected_cases: int,
     expected_prio: int = 60,
+    require_os: bool = False,
 ) -> List[str]:
     """Validate runtime agent proof metadata from parsed serial report."""
     agent = report.get("agent") or {}
@@ -65,5 +66,10 @@ def agent_failures(
     else:
         if batches != expected_cases:
             failures.append(f"msgsend_batches={batches} (expected {expected_cases})")
+
+    if require_os:
+        sysname = agent.get("sysname")
+        if sysname != "QNX":
+            failures.append(f"sysname={sysname!r} (expected 'QNX')")
 
     return failures

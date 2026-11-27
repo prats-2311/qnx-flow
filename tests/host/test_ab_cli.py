@@ -32,7 +32,8 @@ from src.config import SUPPORTED_ARCHES  # noqa: E402
 
 BASE = [1000 + (i * 7) % 23 for i in range(30)]
 AGENT_OK = ["[QNX-FLOW-AGENT] measure_policy=FIFO measure_prio=60 reporter_prio=10 runmask=0x1",
-            "[QNX-FLOW-AGENT] resmgr=/dev/qnxflow resmgr_read_ok=1"]
+            "[QNX-FLOW-AGENT] resmgr=/dev/qnxflow resmgr_read_ok=1",
+            "[QNX-FLOW-AGENT] sysname=QNX release=8.0.0 machine=x86pc"]
 
 
 def fake_report(b_samples, agent_lines=AGENT_OK, exit_code=0, cases=("c1",)):

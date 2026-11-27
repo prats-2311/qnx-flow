@@ -29,6 +29,7 @@ def fake_report(a_samples, b_samples, case_name="spike_case"):
         "[QNX-FLOW-REPORT-START]",
         "[QNX-FLOW-AGENT] measure_policy=FIFO measure_prio=60 reporter_prio=10 runmask=0x1",
         "[QNX-FLOW-AGENT] resmgr=/dev/qnxflow resmgr_read_ok=1",
+        "[QNX-FLOW-AGENT] sysname=QNX release=8.0.0 machine=x86pc",
         "[QNX-FLOW-AGENT] msgsend_batches=1",
         f'[QNX-FLOW-AB-SAMPLES] name="{case_name}" arm=A cycles=' + ",".join(map(str, a_samples)),
         f'[QNX-FLOW-AB-SAMPLES] name="{case_name}" arm=B cycles=' + ",".join(map(str, b_samples)),
