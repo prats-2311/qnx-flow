@@ -1,12 +1,13 @@
 import argparse
 import os
+import subprocess
 import sys
 import json
 import time
-from .config import load_config, QnxConfig
+from .config import load_config, QnxConfig, SUPPORTED_ACCELS, validate_accel
 from .compiler import compile_test, is_native_host
 from .image import assemble_test_image
-from .runner import execute_qemu_test
+from .runner import execute_qemu_test, build_runner_argv
 from .serial_parser import overall_passed
 from .abharness import ab_passed, verdicts_from_samples
 from .agentcheck import agent_failures
@@ -307,14 +308,55 @@ def _print_ab_report(payload, report):
     print("=" * width + "\n")
 
 
+def _detect_git_commit(workspace: str) -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    except Exception:
+        pass
+    return "unknown"
+
+
 def cmd_ab(args, workspace: str):
     cfg = load_config(workspace, args.config)
     if getattr(args, "timeout", None) is not None:
         cfg.timeout_sec = int(args.timeout)
+    if getattr(args, "accel", None) is not None:
+        cfg.accel = validate_accel(args.accel)
     native = resolve_native_mode(args)
+    use_native = is_native_host(native)
     tail_cfg = V2_TAIL_RULE if getattr(args, "tail", False) else None
     payload, report = run_ab_pipeline(workspace, args.suite, cfg, quiet=False, native=native, tail=tail_cfg)
     _print_ab_report(payload, report)
+
+    save_log = getattr(args, "save_log", None)
+    if save_log:
+        log_path = os.path.join(workspace, save_log) if not os.path.isabs(save_log) else save_log
+        os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+        with open(log_path, "w", encoding="utf-8") as f:
+            f.write(report.get("raw_output", ""))
+
+        target_dir = os.path.join(workspace, "build", "qemu_target")
+        qemu_argv = report.get("qemu_argv") or build_runner_argv(
+            workspace, target_dir, cfg, native=use_native
+        )
+        env_sidecar = {
+            "accel": cfg.accel,
+            "qemu_argv": qemu_argv,
+            "git_commit": _detect_git_commit(workspace),
+            "suite": args.suite,
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        with open(log_path + ".env.json", "w", encoding="utf-8") as f:
+            json.dump(env_sidecar, f, indent=2)
+        print(f"[qnx-flow] Raw serial log written to: {save_log}")
 
     if args.json:
         json_path = os.path.join(workspace, args.json) if not os.path.isabs(args.json) else args.json
@@ -431,6 +473,8 @@ def main():
     p_ab.add_argument("--json", help="Path to write JSON results")
     p_ab.add_argument("--timeout", type=int, help="Override QEMU timeout_sec from config")
     p_ab.add_argument("--tail", action="store_true", default=False, help="Apply v2 pre-registered p95 tail rule (q=0.95, threshold=0.25, alpha=0.01, min_n=100)")
+    p_ab.add_argument("--accel", choices=SUPPORTED_ACCELS, default=None, help="QEMU accelerator (tcg or kvm)")
+    p_ab.add_argument("--save-log", help="Path to save raw serial output and .env.json sidecar")
 
     # watch
     p_watch = subparsers.add_parser("watch", parents=[mode_parent], help="Watch source files and re-run tests on save")

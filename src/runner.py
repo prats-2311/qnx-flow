@@ -4,7 +4,7 @@ import sys
 import threading
 from typing import Dict, List, Any, Optional
 from .compiler import is_native_host
-from .config import QnxConfig, validate_target_arch
+from .config import QnxConfig, validate_target_arch, validate_accel
 from .serial_parser import parse_serial
 
 
@@ -16,33 +16,54 @@ def build_runner_argv(
 ) -> List[str]:
     """Build an argv list to boot the QNX IFS in QEMU without shell interpolation."""
     validate_target_arch(config.target_arch)
-    qemu_argv = [
-        "qemu-system-x86_64",
-        "-m", "1024",
-        "-smp", "2",
-        "-cpu", "max",
-        "-kernel", "output/ifs.bin",
-        "-drive", "file=output/disk-qemu.vmdk,if=ide,id=drv0",
-        "-nographic",
-        "-monitor", "none",
-        "-serial", "stdio",
-        "-no-reboot",
-    ]
+    accel = validate_accel(getattr(config, "accel", "tcg"))
+    if accel == "kvm":
+        qemu_argv = [
+            "qemu-system-x86_64",
+            "-accel", "kvm",
+            "-m", "1024",
+            "-smp", "2",
+            "-cpu", "host",
+            "-kernel", "output/ifs.bin",
+            "-drive", "file=output/disk-qemu.vmdk,if=ide,id=drv0",
+            "-nographic",
+            "-monitor", "none",
+            "-serial", "stdio",
+            "-no-reboot",
+        ]
+    else:
+        qemu_argv = [
+            "qemu-system-x86_64",
+            "-m", "1024",
+            "-smp", "2",
+            "-cpu", "max",
+            "-kernel", "output/ifs.bin",
+            "-drive", "file=output/disk-qemu.vmdk,if=ide,id=drv0",
+            "-nographic",
+            "-monitor", "none",
+            "-serial", "stdio",
+            "-no-reboot",
+        ]
 
     if is_native_host(native):
         return qemu_argv
 
     ws = os.path.abspath(workspace_dir)
     target_rel = os.path.relpath(target_dir, ws)
-    return [
+    docker_cmd = [
         "docker", "run", "--rm",
         "--platform", "linux/amd64",
         "-v", f"{ws}:/workspace",
         "-w", f"/workspace/{target_rel}",
+    ]
+    if accel == "kvm":
+        docker_cmd.extend(["--device", "/dev/kvm"])
+    docker_cmd.extend([
         config.docker_image,
         "timeout", str(int(config.timeout_sec)),
         *qemu_argv,
-    ]
+    ])
+    return docker_cmd
 
 
 def execute_qemu_test(
@@ -92,4 +113,5 @@ def execute_qemu_test(
     report = parse_serial(raw_lines)
     report["exit_code"] = exit_code
     report["raw_output"] = "".join(raw_lines)
+    report["qemu_argv"] = cmd
     return report

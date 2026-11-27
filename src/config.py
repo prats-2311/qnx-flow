@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 SUPPORTED_ARCHES = ("x86_64", "aarch64le")
+SUPPORTED_ACCELS = ("tcg", "kvm")
 
 
 def validate_target_arch(arch: str) -> str:
@@ -12,6 +13,14 @@ def validate_target_arch(arch: str) -> str:
             f"Unsupported target_arch {arch!r}; expected one of {', '.join(SUPPORTED_ARCHES)}"
         )
     return arch
+
+
+def validate_accel(accel: str) -> str:
+    if accel not in SUPPORTED_ACCELS:
+        raise ValueError(
+            f"Unsupported accel {accel!r}; expected one of {', '.join(SUPPORTED_ACCELS)}"
+        )
+    return accel
 
 
 @dataclass
@@ -23,6 +32,7 @@ class QnxConfig:
     timeout_sec: int = 25
     cflags: List[str] = field(default_factory=lambda: ["-O2", "-Wall", "-Iinclude"])
     tests: List[str] = field(default_factory=lambda: ["tests/example_suite.c"])
+    accel: str = "tcg"  # tcg or kvm
 
 
 def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxConfig:
@@ -45,5 +55,8 @@ def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxCon
                 cfg.cflags = list(data["cflags"])
             if "tests" in data:
                 cfg.tests = list(data["tests"])
+            if "accel" in data:
+                cfg.accel = validate_accel(data["accel"])
     validate_target_arch(cfg.target_arch)
+    validate_accel(cfg.accel)
     return cfg

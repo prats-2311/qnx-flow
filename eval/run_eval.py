@@ -106,6 +106,24 @@ def _detect_qemu_version() -> str:
     return "unknown"
 
 
+ACCEL_LABELS = {
+    "tcg": "QEMU TCG (emulated)",
+    "kvm": "QEMU/KVM",
+}
+
+
+def _read_env_sidecar(log_path: str) -> Dict[str, Any]:
+    sidecar_path = log_path + ".env.json"
+    if not os.path.isfile(sidecar_path):
+        return {}
+    try:
+        with open(sidecar_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Score a real QNX serial log against pre-registered labels using raw A/B samples."
@@ -124,11 +142,6 @@ def main() -> int:
         "--out",
         default=os.path.join("eval", "results.json"),
         help="Path to write scored JSON output (default: eval/results.json).",
-    )
-    parser.add_argument(
-        "--accelerator",
-        default="QEMU TCG (emulated)",
-        help="Execution accelerator label (default: QEMU TCG (emulated)).",
     )
     parser.add_argument(
         "--qemu-version",
@@ -167,12 +180,16 @@ def main() -> int:
     scores = score(labels, measured)
     failures = agent_failures(report, expected_cases=len(ab_samples))
 
+    sidecar = _read_env_sidecar(args.log)
+    accelerator = ACCEL_LABELS.get(sidecar.get("accel"), "unknown")
+    git_commit = sidecar.get("git_commit") or "unknown"
+
     environment = {
-        "accelerator": args.accelerator,
+        "accelerator": accelerator,
         "host": _detect_host(),
         "qemu_version": args.qemu_version if args.qemu_version is not None else _detect_qemu_version(),
         "sdp_version": _detect_sdp_version(),
-        "git_commit": _detect_git_commit(),
+        "git_commit": git_commit,
     }
 
     out_data = {
