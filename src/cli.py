@@ -287,11 +287,11 @@ def _print_ab_report(payload, report):
     print("=" * width)
     if has_tail:
         print(
-            f" {'CASE':<24} | {'MEDIAN A (' + unit + ')':<13} | {'MEDIAN B (' + unit + ')':<13} | "
+            f" {'CASE':<24} | {'A (old) (' + unit + ')':<13} | {'B (new) (' + unit + ')':<13} | "
             f"{'RATIO':<7} | {'P-VALUE':<9} | {'TAIL RATIO':<10} | {'TAIL':<15} | {'VERDICT'}"
         )
     else:
-        print(f" {'CASE':<28} | {'MEDIAN A (' + unit + ')':<14} | {'MEDIAN B (' + unit + ')':<14} | {'RATIO':<7} | {'P-VALUE':<9} | {'VERDICT'}")
+        print(f" {'CASE':<28} | {'A (old) (' + unit + ')':<14} | {'B (new) (' + unit + ')':<14} | {'RATIO':<7} | {'P-VALUE':<9} | {'VERDICT'}")
     print("-" * width)
 
     for name, res in verdicts.items():
@@ -326,6 +326,7 @@ def _print_ab_report(payload, report):
             print(f" {name:<28} | {a_str:<14} | {b_str:<14} | {ratio_str:<7} | {p_str:<9} | {verdict}")
 
     print("-" * width)
+    print(" PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster")
     if failures:
         print(" AGENT CHECK: FAILED")
         for f in failures:
