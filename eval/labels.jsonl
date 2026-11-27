@@ -1,0 +1,22 @@
+{"name": "reg_cpu_25pct", "expected_regression": true, "category": "cpu", "rationale": "Candidate runs the baseline's arithmetic loop for 1.25x the iterations; median should rise ~25%, above the 10% threshold."}
+{"name": "reg_cpu_50pct", "expected_regression": true, "category": "cpu", "rationale": "Candidate runs the loop for 1.5x the iterations."}
+{"name": "reg_cpu_2x", "expected_regression": true, "category": "cpu", "rationale": "Candidate does the baseline's work twice."}
+{"name": "reg_malloc_in_loop", "expected_regression": true, "category": "allocation", "rationale": "Candidate calls malloc/free of a 256-byte buffer per item where the baseline reuses one buffer."}
+{"name": "reg_kernel_call_per_item", "expected_regression": true, "category": "kernel_call", "rationale": "Candidate makes one kernel call per item (sched_yield with no other ready thread at its priority)."}
+{"name": "reg_msgsend_roundtrip", "expected_regression": true, "category": "ipc", "rationale": "Candidate adds a MsgSend/MsgReceive/MsgReply round trip to a server thread per item batch."}
+{"name": "reg_memcpy_extra", "expected_regression": true, "category": "memory", "rationale": "Candidate copies its 16 KiB input buffer before processing it."}
+{"name": "reg_log_formatting", "expected_regression": true, "category": "cpu", "rationale": "Candidate formats a log line with snprintf into a buffer per item (no I/O)."}
+{"name": "reg_prio_inversion_sem", "expected_regression": true, "category": "priority_inversion", "rationale": "Candidate guards shared state with a sem_t instead of a pthread_mutex; with a low-priority holder and a medium-priority CPU hog on the same CPU, the high-priority thread waits for the hog because semaphores have no priority inheritance."}
+{"name": "reg_prio_inversion_noinherit", "expected_regression": true, "category": "priority_inversion", "rationale": "Candidate's mutex uses PTHREAD_PRIO_NONE instead of the default PTHREAD_PRIO_INHERIT; same scenario as reg_prio_inversion_sem."}
+{"name": "reg_tail_spike", "expected_regression": true, "category": "tail_latency", "rationale": "Candidate is identical except every 10th call takes ~3x as long. A real regression, but the pre-registered median rule is expected to miss it; included to measure that known limitation honestly."}
+{"name": "ctl_identical_cpu", "expected_regression": false, "category": "identical", "rationale": "Baseline and candidate are the same function (A/A)."}
+{"name": "ctl_identical_memcpy", "expected_regression": false, "category": "identical", "rationale": "Same function, memory-bound workload (A/A)."}
+{"name": "ctl_identical_ipc", "expected_regression": false, "category": "identical", "rationale": "Same function, MsgSend round-trip workload (A/A)."}
+{"name": "ctl_identical_mutex", "expected_regression": false, "category": "identical", "rationale": "Same function, uncontended mutex workload (A/A)."}
+{"name": "ctl_identical_noisy", "expected_regression": false, "category": "identical", "rationale": "Same function with a high-variance, data-dependent workload; both arms get the same input sequence (A/A)."}
+{"name": "ctl_code_layout", "expected_regression": false, "category": "identical", "rationale": "Two textually identical functions at different addresses; measures code-placement noise."}
+{"name": "ctl_prio_inheritance_both", "expected_regression": false, "category": "priority_inversion_control", "rationale": "Both arms use the default priority-inheritance mutex under the inversion scenario; no change."}
+{"name": "ctl_refactor_equivalent", "expected_regression": false, "category": "equivalent_refactor", "rationale": "Candidate is a behaviour- and cost-equivalent rewrite (for loop to while loop, same operations)."}
+{"name": "ctl_below_threshold_5pct", "expected_regression": false, "category": "below_threshold", "rationale": "Candidate does 1.05x the work: a real slowdown below the pre-registered 10% threshold, so by the decision rule it must not be flagged."}
+{"name": "faster_cpu_half", "expected_regression": false, "category": "faster", "rationale": "Candidate does half the work; an optimisation must not be flagged as a regression."}
+{"name": "faster_remove_malloc", "expected_regression": false, "category": "faster", "rationale": "Baseline mallocs per item; candidate uses a stack buffer."}
