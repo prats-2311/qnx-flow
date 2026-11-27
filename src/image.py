@@ -41,6 +41,16 @@ def build_image_argv(
     ]
 
 
+def render_ifs_start() -> str:
+    """Return ifs_start.custom content that runs test_runner and triggers a clean reboot."""
+    return (
+        'display_msg ">>> [QNX-FLOW] STARTING TEST SUITE <<<"\n'
+        "/proc/boot/test_runner\n"
+        'display_msg ">>> [QNX-FLOW] TEST SUITE COMPLETE <<<"\n'
+        "/proc/boot/shutdown -f -S reboot\n"
+    )
+
+
 def assemble_test_image(
     workspace_dir: str,
     binary_path: str,
@@ -61,10 +71,7 @@ def assemble_test_image(
 
     ifs_start_path = os.path.join(snippets_dir, "ifs_start.custom")
     with open(ifs_start_path, "w", encoding="utf-8") as f:
-        f.write('display_msg ">>> [QNX-FLOW] STARTING TEST SUITE <<<"\n')
-        f.write("/proc/boot/test_runner\n")
-        f.write('display_msg ">>> [QNX-FLOW] TEST SUITE COMPLETE <<<"\n')
-        f.write("/proc/boot/shutdown -b -S system\n")
+        f.write(render_ifs_start())
 
     use_native = is_native_host(native)
     cmd = build_image_argv(workspace_dir, target_dir, config, native=use_native)

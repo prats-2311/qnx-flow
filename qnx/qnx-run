@@ -36,7 +36,7 @@ display_msg ">>> [QNX-FLOW] BOOTING QNX 8.0 MICROKERNEL <<<"
 display_msg ">>> [QNX-FLOW] EXECUTION OUTPUT BEGIN <<<"
 /proc/boot/app_test
 display_msg ">>> [QNX-FLOW] EXECUTION OUTPUT END <<<"
-/proc/boot/shutdown -b -S system
+/proc/boot/shutdown -f -S reboot
 EOF
 
 docker run --rm --platform linux/amd64 \
