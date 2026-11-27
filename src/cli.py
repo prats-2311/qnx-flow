@@ -140,10 +140,11 @@ def run_test_pipeline(workspace: str, test_src: str, cfg: QnxConfig, junit_path:
 
     if junit_path:
         export_junit_xml(report, os.path.join(workspace, junit_path))
-        print(f"[qnx-flow] JUnit XML report written to: {junit_path}")
+        if not quiet:
+            print(f"[qnx-flow] JUnit XML report written to: {junit_path}")
 
     if html_path:
-        export_html_report(report, os.path.join(workspace, html_path))
+        export_html_report(report, os.path.join(workspace, html_path), quiet=quiet)
 
     # Export GitHub Step Summary if in CI or explicitly requested
     export_github_summary(report, os.path.join(workspace, markdown_path) if markdown_path else None)

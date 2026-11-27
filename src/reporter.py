@@ -1,4 +1,5 @@
 import os
+import sys
 from typing import Dict, Any, List
 from .serial_parser import overall_passed
 
@@ -97,9 +98,9 @@ def export_github_summary(report: Dict[str, Any], output_path: str = None):
         with open(target_path, "a", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
     except Exception as e:
-        print(f"[qnx-flow] Warning: Could not write GitHub step summary: {e}")
+        print(f"[qnx-flow] Warning: Could not write GitHub step summary: {e}", file=sys.stderr)
 
-def export_html_report(report: Dict[str, Any], output_path: str):
+def export_html_report(report: Dict[str, Any], output_path: str, quiet: bool = False):
     tests = report.get("tests", [])
     summary = report.get("summary", {"total": 0, "passed": 0, "failed": 0})
     crashed = report.get("crashed", False)
@@ -248,5 +249,6 @@ def export_html_report(report: Dict[str, Any], output_path: str):
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)
-    print(f"[qnx-flow] Exported interactive HTML report to {output_path}")
+    if not quiet:
+        print(f"[qnx-flow] Exported interactive HTML report to {output_path}")
 
