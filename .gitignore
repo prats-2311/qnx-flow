@@ -39,3 +39,6 @@ ports/
 .DS_Store
 .vscode/
 .idea/
+
+# Agent briefs (private)
+.agent/
