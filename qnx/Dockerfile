@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \
     file \
     qemu-system-x86 \
+    qemu-system-arm \
     ca-certificates \
     curl \
     python3 \

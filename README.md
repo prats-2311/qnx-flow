@@ -21,9 +21,9 @@
 
 **`qnx-flow`** wraps the QNX SDP 8.0 toolchain into a single CLI and GitHub Action definition:
 
-1. **Cross-compiles** C/C++ test suites targeting QNX 8.0 (`qcc`: `x86_64` verified end to end; `aarch64le` compiler flags exist but are untested).
+1. **Cross-compiles** C/C++ test suites targeting QNX 8.0 (`qcc`: `x86_64` verified end to end; `aarch64le` verified under QEMU TCG (emulated), smoke suite).
 2. **Synthesizes** a QNX Image File System (**IFS**) using `mkqnximage` with `/proc/boot/ifs_start.custom` hooks that launch the test binary and call `/proc/boot/shutdown -f -S reboot` (paired with QEMU `-no-reboot`).
-3. **Boots** headless QEMU (`qemu-system-x86_64`) without interactive prompts and captures virtual serial (`COM1`) output.
+3. **Boots** headless QEMU (`qemu-system-x86_64` for `x86_64`; `qemu-system-aarch64 -machine virt -cpu cortex-a57` under TCG for `aarch64le`) without interactive prompts and captures virtual serial (`COM1`) output. HVF on Apple Silicon does not boot `aarch64le` (GIC issue; see [`spikes/hvf-aarch64.md`](spikes/hvf-aarch64.md)), and KVM (`--accel kvm`) is `x86_64`-only in this tool.
 4. **Measures** cycle counts and QEMU (emulated) microsecond durations inside the guest using QNX `ClockCycles()` and `SYSPAGE_ENTRY(qtime)->cycles_per_sec` via [`include/qnx_test.h`](include/qnx_test.h).
 5. **Exports** terminal summaries, JUnit XML (`--junit`), GitHub Step Summary Markdown (`--markdown` or `$GITHUB_STEP_SUMMARY`), and HTML reports (`--html`).
 
@@ -41,7 +41,7 @@
                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
 │   Step 1: QNX SDP 8.0 Cross-Compilation (src/compiler.py)              │
-│   - Invokes qcc -V12.2.0,gcc_ntox86_64 (aarch64le flags untested)      │
+│   - Invokes qcc -V12.2.0,gcc_ntox86_64 or gcc_ntoaarch64le (TCG smoke) │
 └───────────────────┬────────────────────────────────────────────────────┘
                     │
                     ▼

@@ -4,7 +4,7 @@ import subprocess
 import sys
 import json
 import time
-from .config import load_config, QnxConfig, SUPPORTED_ACCELS, validate_accel
+from .config import load_config, QnxConfig, SUPPORTED_ACCELS, SUPPORTED_ARCHES, validate_accel, validate_target_arch
 from .compiler import compile_test, is_native_host
 from .image import assemble_test_image
 from .runner import execute_qemu_test, build_runner_argv
@@ -330,6 +330,8 @@ def cmd_ab(args, workspace: str):
         cfg.timeout_sec = int(args.timeout)
     if getattr(args, "accel", None) is not None:
         cfg.accel = validate_accel(args.accel)
+    if getattr(args, "arch", None) is not None:
+        cfg.target_arch = validate_target_arch(args.arch)
     native = resolve_native_mode(args)
     use_native = is_native_host(native)
     tail_cfg = V2_TAIL_RULE if getattr(args, "tail", False) else None
@@ -348,6 +350,7 @@ def cmd_ab(args, workspace: str):
             workspace, target_dir, cfg, native=use_native
         )
         env_sidecar = {
+            "arch": cfg.target_arch,
             "accel": cfg.accel,
             "qemu_argv": qemu_argv,
             "git_commit": _detect_git_commit(workspace),
@@ -474,6 +477,7 @@ def main():
     p_ab.add_argument("--timeout", type=int, help="Override QEMU timeout_sec from config")
     p_ab.add_argument("--tail", action="store_true", default=False, help="Apply v2 pre-registered p95 tail rule (q=0.95, threshold=0.25, alpha=0.01, min_n=100)")
     p_ab.add_argument("--accel", choices=SUPPORTED_ACCELS, default=None, help="QEMU accelerator (tcg or kvm)")
+    p_ab.add_argument("--arch", choices=SUPPORTED_ARCHES, default=None, help="Target architecture override (x86_64 or aarch64le)")
     p_ab.add_argument("--save-log", help="Path to save raw serial output and .env.json sidecar")
 
     # watch

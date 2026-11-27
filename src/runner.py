@@ -15,9 +15,24 @@ def build_runner_argv(
     native: Optional[bool] = None,
 ) -> List[str]:
     """Build an argv list to boot the QNX IFS in QEMU without shell interpolation."""
-    validate_target_arch(config.target_arch)
+    arch = validate_target_arch(config.target_arch)
     accel = validate_accel(getattr(config, "accel", "tcg"))
-    if accel == "kvm":
+    if arch == "aarch64le":
+        if accel == "kvm":
+            raise ValueError("KVM acceleration is only supported on x86_64, not aarch64le")
+        qemu_argv = [
+            "qemu-system-aarch64",
+            "-machine", "virt",
+            "-cpu", "cortex-a57",
+            "-m", "1024",
+            "-smp", "2",
+            "-kernel", "output/ifs.bin",
+            "-nographic",
+            "-monitor", "none",
+            "-serial", "stdio",
+            "-no-reboot",
+        ]
+    elif accel == "kvm":
         qemu_argv = [
             "qemu-system-x86_64",
             "-accel", "kvm",
