@@ -350,8 +350,11 @@ static inline void _qnx_flow_measure_case(const qnx_flow_case_t *c,
 static void *_qnx_flow_measure_thread(void *arg) {
     _qnx_flow_run_ctx_t *ctx = (_qnx_flow_run_ctx_t *)arg;
 
-    int runmask_rc = ThreadCtl(_NTO_TCTL_RUNMASK, (void *)0x1);
-    ctx->runmask = (runmask_rc == 0) ? 0x1u : 0x0u;
+    unsigned int mask_set = 0x1u;
+    unsigned int mask_readback = 0x1u;
+    int runmask_rc1 = ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET, &mask_set);
+    int runmask_rc2 = (runmask_rc1 == 0) ? ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET, &mask_readback) : -1;
+    ctx->runmask = (runmask_rc1 == 0 && runmask_rc2 == 0) ? mask_readback : 0x0u;
 
     int policy = 0;
     struct sched_param sp;

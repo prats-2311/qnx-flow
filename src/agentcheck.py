@@ -46,8 +46,8 @@ def agent_failures(
     except (TypeError, ValueError):
         failures.append(f"runmask={runmask_raw!r} (missing or invalid hex)")
     else:
-        if mask_val <= 0:
-            failures.append(f"runmask={runmask_raw!r} (must be non-zero)")
+        if mask_val != 0x1:
+            failures.append(f"runmask={runmask_raw!r} (expected '0x1')")
 
     resmgr = agent.get("resmgr")
     if resmgr != "/dev/qnxflow":
