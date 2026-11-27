@@ -11,9 +11,9 @@ import json
 import traceback
 from typing import Dict, Any, List
 
-from .config import load_config, QnxConfig
+from .config import load_config, QnxConfig, SUPPORTED_ARCHES
 from .compiler import compile_test
-from .cli import run_test_pipeline
+from .cli import run_test_pipeline, run_ab_pipeline
 from .serial_parser import overall_passed
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
@@ -31,7 +31,7 @@ TOOLS: List[Dict[str, Any]] = [
                 },
                 "target_arch": {
                     "type": "string",
-                    "enum": ["x86_64", "aarch64"],
+                    "enum": list(SUPPORTED_ARCHES),
                     "default": "x86_64",
                     "description": "Target CPU architecture for QNX compilation"
                 }
@@ -47,7 +47,7 @@ TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "suite": {
                     "type": "string",
-                    "description": "Path to test suite C/C++ file (e.g., tests/example_suite.c, tests/test_shadow_hardware.c)"
+                    "description": "Path to test suite C/C++ file (e.g., tests/example_suite.c, tests/smoke_all_pass.c)"
                 },
                 "export_junit": {
                     "type": "boolean",
@@ -73,18 +73,21 @@ TOOLS: List[Dict[str, Any]] = [
         }
     },
     {
-        "name": "qnx_shadow_test",
-        "description": "Executes hardware shadow clone verification (Automotive CAN bus 0x120/0x130/0x140 or 6-axis Robotics IMU) on virtual QNX target without physical hardware.",
+        "name": "qnx_ab_compare",
+        "description": "Runs a same-boot interleaved A/B timing comparison suite inside a live headless QNX Neutrino 8.0 microkernel in QEMU and returns statistical verdicts and agent checks.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "device_type": {
+                "suite": {
                     "type": "string",
-                    "enum": ["automotive_can", "robotics_imu"],
-                    "default": "automotive_can",
-                    "description": "Shadow hardware device to verify"
+                    "description": "Path to A/B C/C++ suite using qnx_flow_agent.h (e.g., tests/live_ab_smoke.c)"
+                },
+                "timeout": {
+                    "type": "integer",
+                    "description": "Optional QEMU timeout in seconds overriding config"
                 }
-            }
+            },
+            "required": ["suite"]
         }
     },
     {
@@ -222,18 +225,11 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
                 }
             }
 
-        elif name == "qnx_shadow_test":
-            device_type = args.get("device_type", "automotive_can")
-            suite = "tests/test_shadow_hardware.c"
-            results = run_test_pipeline(workspace, suite, cfg, quiet=True)
-            ok = overall_passed(results, results.get("exit_code", 1))
-            report_lines = [
-                f"=== QNX Shadow Hardware Verification: {device_type} ===",
-                f"Virtual In-Memory Bus Simulation on QNX 8.0 Target"
-            ]
-            for t in results.get("tests", []):
-                report_lines.append(f"  [{t['status']}] {t['name']}")
-
+        elif name == "qnx_ab_compare":
+            suite = args.get("suite")
+            if args.get("timeout") is not None:
+                cfg.timeout_sec = int(args["timeout"])
+            payload, _ = run_ab_pipeline(workspace, suite, cfg, quiet=True)
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -241,10 +237,10 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
                     "content": [
                         {
                             "type": "text",
-                            "text": "\n".join(report_lines)
+                            "text": json.dumps(payload, indent=2)
                         }
                     ],
-                    "isError": not ok
+                    "isError": payload["exit_code"] != 0
                 }
             }
 
@@ -253,14 +249,14 @@ def handle_tools_call(msg_id: Any, params: Dict[str, Any], workspace: str) -> Di
                 "sdp_path": cfg.sdp_path,
                 "target_arch": cfg.target_arch,
                 "docker_image": cfg.docker_image,
-                "supported_architectures": ["x86_64", "aarch64"],
+                "supported_architectures": list(SUPPORTED_ARCHES),
                 "qnx_version": "QNX Neutrino RTOS 8.0.0",
                 "compiler": "qcc 12.2.0 (gcc_ntox86_64)",
                 "features": [
                     "Headless QEMU Micro-IFS Synthesis",
                     "Real-Time Serial Trap Detection",
                     "Hardware Cycle Counter Latency Assertions",
-                    "Automotive CAN & IMU Shadow Clones",
+                    "Same-Boot Interleaved A/B Regression Harness",
                     "Model Context Protocol (MCP) Server"
                 ]
             }

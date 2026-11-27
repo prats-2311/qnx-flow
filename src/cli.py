@@ -8,6 +8,8 @@ from .compiler import compile_test, is_native_host
 from .image import assemble_test_image
 from .runner import execute_qemu_test
 from .serial_parser import overall_passed
+from .abharness import ab_passed, verdicts_from_samples
+from .agentcheck import agent_failures
 from .reporter import print_terminal_report, export_junit_xml, export_github_summary, export_html_report
 
 def cmd_init(args, workspace: str):
@@ -168,62 +170,133 @@ def cmd_bench(args, workspace: str):
     report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown, html_path=html_out, native=native)
     return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
-def cmd_shadow(args, workspace: str):
-    cfg = load_config(workspace, args.config)
-    native = resolve_native_mode(args)
-    baseline_src = args.baseline or "tests/example_suite.c"
-    candidate_src = args.candidate or "tests/test_shadow_hardware.c"
+def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool = False, native=None):
+    os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
+    out_bin = os.path.join("build", "test_runner")
+    use_native = is_native_host(native)
 
-    print("\n" + "=" * 70)
-    print("        QNX-FLOW DIFFERENTIAL SHADOW BENCHMARK RUNNER")
-    print("=" * 70)
-    print(f" Shadow Clone A (Baseline)  : {baseline_src}")
-    print(f" Shadow Clone B (Candidate) : {candidate_src}\n")
-
-    print("[qnx-flow-shadow] Launching Shadow Clone A (Baseline)...")
-    rep_a = run_test_pipeline(workspace, baseline_src, cfg, quiet=True, native=native)
-    tests_a = {t["name"]: t for t in rep_a.get("tests", [])}
-
-    print("[qnx-flow-shadow] Launching Shadow Clone B (Candidate)...")
-    rep_b = run_test_pipeline(workspace, candidate_src, cfg, quiet=True, native=native)
-    tests_b = {t["name"]: t for t in rep_b.get("tests", [])}
-
-    print("\n" + "=" * 76)
-    print("                    DIFFERENTIAL SHADOW ANALYSIS                    ")
-    print("=" * 76)
-    print(f" {'TEST / WORKLOAD':<30} | {'BASE (µs)':<10} | {'CAND (µs)':<10} | {'DELTA':<10} | {'VERDICT'}")
-    print("-" * 76)
-
-    # Compare all tests from both shadow runs
-    all_names = list(dict.fromkeys(list(tests_a.keys()) + list(tests_b.keys())))
-    has_regression = False
-
-    for name in all_names:
-        ta = tests_a.get(name)
-        tb = tests_b.get(name)
-
-        if ta and tb:
-            us_a = ta["us"]
-            us_b = tb["us"]
-            diff = us_b - us_a
-            pct = ((us_b - us_a) / us_a * 100.0) if us_a > 0 else 0.0
-
-            if diff > 10.0 and pct > 15.0:
-                verdict = f"\033[91mREGRESSION (+{pct:.1f}%)\033[0m"
-                has_regression = True
-            elif diff < -5.0:
-                verdict = f"\033[92mFASTER ({pct:.1f}%)\033[0m"
-            else:
-                verdict = "\033[92mPAR (STABLE)\033[0m"
-
-            print(f" {name:<30} | {us_a:<10.2f} | {us_b:<10.2f} | {diff:<+10.2f} | {verdict}")
-        elif tb:
-            print(f" {name:<30} | {'—':<10} | {tb['us']:<10.2f} | {'NEW':<10} | \033[94mNEW TEST (OK)\033[0m")
+    if not quiet:
+        print(f"\n[qnx-flow] Step 1/3: Cross-compiling {suite_src} (QNX 8.0 {cfg.target_arch})...")
+    if not compile_test(workspace, suite_src, out_bin, cfg, native=use_native):
+        report = {
+            "tests": [],
+            "summary": {"total": 0, "passed": 0, "failed": 1},
+            "ab_verdicts": {},
+            "ab_samples": {},
+            "agent": {},
+            "crashed": False,
+            "crash_reason": "",
+            "complete": False,
+            "exit_code": 1,
+        }
+    else:
+        target_dir = os.path.join(workspace, "build", "qemu_target")
+        binary_for_ifs = os.path.abspath(os.path.join(workspace, out_bin)) if use_native else f"/workspace/{out_bin}"
+        if not quiet:
+            print("[qnx-flow] Step 2/3: Synthesizing QNX IFS boot image...")
+        if not assemble_test_image(workspace, binary_for_ifs, target_dir, cfg, native=use_native):
+            report = {
+                "tests": [],
+                "summary": {"total": 0, "passed": 0, "failed": 1},
+                "ab_verdicts": {},
+                "ab_samples": {},
+                "agent": {},
+                "crashed": False,
+                "crash_reason": "",
+                "complete": False,
+                "exit_code": 1,
+            }
         else:
-            print(f" {name:<30} | {ta['us']:<10.2f} | {'—':<10} | {'REMOVED':<10} | \033[93mDELETED\033[0m")
+            if not quiet:
+                print("[qnx-flow] Step 3/3: Booting headless QEMU & running same-boot A/B suite...")
+            report = execute_qemu_test(workspace, target_dir, cfg, native=use_native)
 
-    print("=" * 76 + "\n")
-    return 1 if has_regression else 0
+    ab_samples = report.get("ab_samples", {})
+    verdicts = verdicts_from_samples(ab_samples)
+    failures = agent_failures(report, expected_cases=len(ab_samples))
+    ok = ab_passed(report, report.get("exit_code", 1), verdicts) and len(failures) == 0
+    exit_code = 0 if ok else 1
+
+    payload = {
+        "verdicts": verdicts,
+        "agent": report.get("agent", {}),
+        "agent_failures": failures,
+        "exit_code": exit_code,
+    }
+    return payload, report
+
+
+def _print_ab_report(payload, report):
+    verdicts = payload["verdicts"]
+    agent = payload["agent"]
+    failures = payload["agent_failures"]
+
+    cps = None
+    try:
+        raw_cps = agent.get("cps")
+        if raw_cps is not None and float(raw_cps) > 0:
+            cps = float(raw_cps)
+    except (TypeError, ValueError):
+        cps = None
+
+    unit = "µs" if cps else "cyc"
+    print("\n" + "=" * 92)
+    print("                     QNX-FLOW SAME-BOOT A/B REGRESSION REPORT")
+    print("=" * 92)
+    print(f" {'CASE':<28} | {'MEDIAN A (' + unit + ')':<14} | {'MEDIAN B (' + unit + ')':<14} | {'RATIO':<7} | {'P-VALUE':<9} | {'VERDICT'}")
+    print("-" * 92)
+
+    for name, res in verdicts.items():
+        med_a = res.get("baseline_median", 0.0)
+        med_b = res.get("candidate_median", 0.0)
+        if cps:
+            a_str = f"{(med_a / cps) * 1e6:.2f}"
+            b_str = f"{(med_b / cps) * 1e6:.2f}"
+        else:
+            a_str = f"{med_a:.0f}"
+            b_str = f"{med_b:.0f}"
+        ratio = res.get("median_ratio", 0.0)
+        ratio_str = f"{ratio:.2f}x" if ratio != float("inf") else "inf"
+        p_val = res.get("p_value")
+        p_str = f"{p_val:.2e}" if p_val is not None else "N/A"
+        verdict = res.get("verdict", "INSUFFICIENT")
+        print(f" {name:<28} | {a_str:<14} | {b_str:<14} | {ratio_str:<7} | {p_str:<9} | {verdict}")
+
+    print("-" * 92)
+    if failures:
+        print(" AGENT CHECK: FAILED")
+        for f in failures:
+            print(f"   - {f}")
+    else:
+        print(
+            f" AGENT CHECK: OK (policy={agent.get('measure_policy')} prio={agent.get('measure_prio')} "
+            f"reporter={agent.get('reporter_prio')} runmask={agent.get('runmask')} "
+            f"resmgr={agent.get('resmgr')} batches={agent.get('msgsend_batches')})"
+        )
+    if report.get("crashed"):
+        print(f" CRASH DETECTED: {report.get('crash_reason')}")
+    elif not report.get("complete"):
+        print(" INCOMPLETE: [QNX-FLOW-REPORT-END] was not received.")
+    print(f" OVERALL EXIT CODE: {payload['exit_code']}")
+    print("=" * 92 + "\n")
+
+
+def cmd_ab(args, workspace: str):
+    cfg = load_config(workspace, args.config)
+    if getattr(args, "timeout", None) is not None:
+        cfg.timeout_sec = int(args.timeout)
+    native = resolve_native_mode(args)
+    payload, report = run_ab_pipeline(workspace, args.suite, cfg, quiet=False, native=native)
+    _print_ab_report(payload, report)
+
+    if args.json:
+        json_path = os.path.join(workspace, args.json) if not os.path.isabs(args.json) else args.json
+        os.makedirs(os.path.dirname(os.path.abspath(json_path)), exist_ok=True)
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        print(f"[qnx-flow] A/B JSON report written to: {args.json}")
+
+    return payload["exit_code"]
 
 def cmd_watch(args, workspace: str):
     cfg = load_config(workspace, args.config)
@@ -325,10 +398,11 @@ def main():
     p_bench.add_argument("--markdown", "-m", help="Path to export Markdown report summary")
     p_bench.add_argument("--html", "-H", help="Path to export interactive HTML dashboard")
 
-    # shadow
-    p_shadow = subparsers.add_parser("shadow", parents=[mode_parent], help="Run differential shadow benchmark comparing baseline vs candidate")
-    p_shadow.add_argument("--baseline", "-b", help="Baseline test suite (default: tests/example_suite.c)")
-    p_shadow.add_argument("--candidate", "-k", help="Candidate test suite (default: tests/test_shadow_hardware.c)")
+    # ab
+    p_ab = subparsers.add_parser("ab", parents=[mode_parent], help="Run same-boot interleaved A/B regression comparison")
+    p_ab.add_argument("--suite", "-s", required=True, help="Path to A/B suite C/C++ file")
+    p_ab.add_argument("--json", help="Path to write JSON results")
+    p_ab.add_argument("--timeout", type=int, help="Override QEMU timeout_sec from config")
 
     # watch
     p_watch = subparsers.add_parser("watch", parents=[mode_parent], help="Watch source files and re-run tests on save")
@@ -356,8 +430,8 @@ def main():
         sys.exit(cmd_test(args, workspace))
     elif args.command == "bench":
         sys.exit(cmd_bench(args, workspace))
-    elif args.command == "shadow":
-        sys.exit(cmd_shadow(args, workspace))
+    elif args.command == "ab":
+        sys.exit(cmd_ab(args, workspace))
     elif args.command == "watch":
         sys.exit(cmd_watch(args, workspace))
     elif args.command == "mcp":
