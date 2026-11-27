@@ -7,6 +7,9 @@ _TEST_RE = re.compile(
 _SUMMARY_RE = re.compile(
     r'\[QNX-FLOW-SUMMARY\]\s+total=(\d+)\s+passed=(\d+)\s+failed=(\d+)'
 )
+_AB_RE = re.compile(
+    r'\[QNX-FLOW-AB\]\s+name="([^"]+)"\s+verdict=(REGRESSION|PAR|FASTER|INSUFFICIENT)\b'
+)
 _CRASH_RE = re.compile(
     r'(Process \d+ \([^)]*\) terminated (?:SIG[A-Z0-9]+|code[= ]\d+)[^\r\n]*|'
     r'Memory fault(?:\s*\(core dumped\))?|'
@@ -27,6 +30,7 @@ def parse_serial(lines: Union[str, Iterable[str]]) -> Dict[str, Any]:
 
     tests: List[Dict[str, Any]] = []
     summary = {"total": 0, "passed": 0, "failed": 0}
+    ab_verdicts: Dict[str, str] = {}
     crashed = False
     crash_reason = ""
     in_report = False
@@ -77,9 +81,15 @@ def parse_serial(lines: Union[str, Iterable[str]]) -> Dict[str, Any]:
                 }
                 continue
 
+            m_ab = _AB_RE.search(clean)
+            if m_ab:
+                ab_verdicts[m_ab.group(1)] = m_ab.group(2)
+                continue
+
     return {
         "tests": tests,
         "summary": summary,
+        "ab_verdicts": ab_verdicts,
         "crashed": crashed,
         "crash_reason": crash_reason,
         "complete": complete,

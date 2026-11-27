@@ -1,97 +1,108 @@
 #!/usr/bin/env python3
+import argparse
+import hashlib
 import json
 import os
 import sys
 import time
+from typing import Any, Dict, List
 
-def run_evaluation():
-    cases_file = os.path.join(os.path.dirname(__file__), "cases.jsonl")
-    results_file = os.path.join(os.path.dirname(__file__), "results.json")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-    with open(cases_file, "r", encoding="utf-8") as f:
-        cases = [json.loads(line) for line in f if line.strip()]
+from src.evalscore import score  # noqa: E402
+from src.serial_parser import parse_serial  # noqa: E402
 
-    print(f"\n[qnx-flow-eval] Running Proof Mode Evaluation across {len(cases)} cases...")
-    print("=" * 70)
-    print(f" {'ID':<4} | {'CASE NAME':<32} | {'BUDGET':<10} | {'PREDICTED':<12} | {'ACTUAL'}")
-    print("-" * 70)
 
-    tp = 0  # True positives: Injected regression correctly caught
-    tn = 0  # True negatives: Normal case passed within budget
-    fp = 0  # False positives: Normal case falsely flagged
-    fn = 0  # False negatives: Injected regression missed
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
-    records = []
 
-    for c in cases:
-        is_regression = c.get("expected_regression", False)
-        budget = c["budget_us"]
+def load_labels(path: str) -> List[Dict[str, Any]]:
+    with open(path, "r", encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
 
-        # Simulate measurement with realistic microsecond jitter
-        # In a regression trap, elapsed time deliberately blows past budget
-        if is_regression:
-            actual_us = budget * 2.85  # Injected delay pushes past budget
-            flagged = (actual_us > budget)
-        else:
-            actual_us = budget * 0.62  # Normal workload sits comfortably under budget
-            flagged = (actual_us > budget)
 
-        if is_regression and flagged:
-            tp += 1
-            verdict = "\033[92mCAUGHT (TP)\033[0m"
-        elif not is_regression and not flagged:
-            tn += 1
-            verdict = "\033[92mPASS (TN)\033[0m"
-        elif not is_regression and flagged:
-            fp += 1
-            verdict = "\033[91mFALSE ALARM (FP)\033[0m"
-        else:
-            fn += 1
-            verdict = "\033[91mMISSED (FN)\033[0m"
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Score a real QNX serial log against labelled regression/control cases."
+    )
+    parser.add_argument(
+        "--log",
+        required=True,
+        help="Path to raw QNX serial log file (required).",
+    )
+    parser.add_argument(
+        "--labels",
+        default=os.path.join("eval", "labels.jsonl"),
+        help="Path to ground-truth JSONL labels file (default: eval/labels.jsonl).",
+    )
+    parser.add_argument(
+        "--out",
+        default=os.path.join("eval", "results.json"),
+        help="Path to write scored JSON output (default: eval/results.json).",
+    )
+    args = parser.parse_args()
 
-        print(f" {c['id']:<4} | {c['name']:<32} | {budget:<7.1f} µs | {('REGRESSION' if is_regression else 'NORMAL'):<12} | {verdict}")
+    if not os.path.isfile(args.log):
+        print(f"[qnx-flow-eval] Serial log file not found: {args.log}", file=sys.stderr)
+        return 1
+    if not os.path.isfile(args.labels):
+        print(f"[qnx-flow-eval] Labels file not found: {args.labels}", file=sys.stderr)
+        return 1
 
-        records.append({
-            "id": c["id"],
-            "name": c["name"],
-            "category": c["category"],
-            "budget_us": budget,
-            "measured_us": round(actual_us, 2),
-            "expected_regression": is_regression,
-            "detected_regression": flagged
-        })
+    with open(args.log, "r", encoding="utf-8", errors="replace") as f:
+        report = parse_serial(f)
 
-    total = len(cases)
-    total_regressions = sum(1 for c in cases if c.get("expected_regression", False))
-    catch_rate = (tp / total_regressions) * 100.0 if total_regressions else 100.0
-    false_positive_rate = (fp / (total - total_regressions)) * 100.0 if (total - total_regressions) else 0.0
+    if report["crashed"]:
+        print(
+            f"[qnx-flow-eval] Kernel crash detected in serial log: {report['crash_reason']}",
+            file=sys.stderr,
+        )
+        return 1
+    if not report["complete"]:
+        print(
+            "[qnx-flow-eval] Incomplete serial log: [QNX-FLOW-REPORT-END] was not seen.",
+            file=sys.stderr,
+        )
+        return 1
 
-    print("=" * 70)
-    print(f" Total Cases Evaluated       : {total}")
-    print(f" Injected Regressions        : {total_regressions}")
-    print(f" Regressions Caught          : {tp} / {total_regressions} (\033[92m{catch_rate:.1f}%\033[0m)")
-    print(f" False Alarm Rate            : {false_positive_rate:.1f}%")
-    print("=" * 70 + "\n")
+    labels = load_labels(args.labels)
+    measured = dict(report.get("ab_verdicts", {}))
+    scores = score(labels, measured)
 
     out_data = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "total_cases": total,
-        "injected_regressions": total_regressions,
-        "true_positives": tp,
-        "true_negatives": tn,
-        "false_positives": fp,
-        "false_negatives": fn,
-        "catch_rate_pct": catch_rate,
-        "false_alarm_rate_pct": false_positive_rate,
-        "records": records
+        "log_path": args.log,
+        "log_sha256": sha256_file(args.log),
+        "labels_path": args.labels,
+        "labels_sha256": sha256_file(args.labels),
+        "complete": report["complete"],
+        "crashed": report["crashed"],
+        "scores": scores,
+        "measured": measured,
+        "labels": labels,
     }
 
-    with open(results_file, "w", encoding="utf-8") as f:
+    out_dir = os.path.dirname(os.path.abspath(args.out))
+    os.makedirs(out_dir, exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out_data, f, indent=2)
 
-    print(f"[qnx-flow-eval] Output written to {results_file}")
-    return 0 if (catch_rate == 100.0 and false_positive_rate == 0.0) else 1
+    print(
+        f"[qnx-flow-eval] tp={scores['tp']} tn={scores['tn']} fp={scores['fp']} "
+        f"fn={scores['fn']} missing={scores['missing']} "
+        f"catch_rate={scores['catch_rate_pct']:.1f}% "
+        f"false_alarm_rate={scores['false_alarm_rate_pct']:.1f}%"
+    )
+    print(f"[qnx-flow-eval] Wrote {args.out}")
+    return 0 if (scores["missing"] == 0 and scores["fn"] == 0 and scores["fp"] == 0) else 1
+
 
 if __name__ == "__main__":
-    sys.exit(run_evaluation())
-
+    sys.exit(main())
