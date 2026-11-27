@@ -97,3 +97,92 @@ def compare_samples(
         "n_baseline": n_base,
         "n_candidate": n_cand,
     }
+
+
+def quantile(xs: Iterable[float], q: float) -> float:
+    """Compute the q-quantile using linear interpolation between closest ranks."""
+    vals = sorted(float(x) for x in xs)
+    n = len(vals)
+    if n == 0:
+        raise ValueError("quantile requires at least one sample")
+    if q < 0.0 or q > 1.0:
+        raise ValueError(f"quantile q must be in [0, 1], got {q!r}")
+    h = (n - 1) * q
+    lo = math.floor(h)
+    frac = h - lo
+    if lo + 1 >= n:
+        return vals[lo]
+    return vals[lo] + frac * (vals[lo + 1] - vals[lo])
+
+
+def binom_sf(k: int, n: int, p: float) -> float:
+    """Compute exact P[X >= k] for X ~ Binomial(n, p) using math.comb."""
+    if n < 0:
+        raise ValueError(f"n must be non-negative, got {n!r}")
+    if p < 0.0 or p > 1.0:
+        raise ValueError(f"p must be in [0, 1], got {p!r}")
+    if k <= 0:
+        return 1.0
+    if k > n:
+        return 0.0
+    q = 1.0 - p
+    total = sum(math.comb(n, i) * (p ** i) * (q ** (n - i)) for i in range(k, n + 1))
+    return min(1.0, max(0.0, total))
+
+
+def compare_tails(
+    baseline: Iterable[float],
+    candidate: Iterable[float],
+    q: float = 0.95,
+    threshold: float = 0.25,
+    alpha: float = 0.01,
+    min_n: int = 100,
+) -> Dict[str, Any]:
+    """Compare upper-tail latency using quantile ratio and exact binomial exceedance test."""
+    base = [float(x) for x in baseline]
+    cand = [float(x) for x in candidate]
+    n_base = len(base)
+    n_cand = len(cand)
+
+    base_q = quantile(base, q) if n_base > 0 else 0.0
+    cand_q = quantile(cand, q) if n_cand > 0 else 0.0
+    if base_q == 0.0:
+        tail_ratio = 1.0 if cand_q == 0.0 else float("inf")
+    else:
+        tail_ratio = cand_q / base_q
+
+    exceed = sum(1 for x in cand if x > base_q) if n_base > 0 else 0
+    expected = n_cand * (1.0 - q)
+
+    if n_base < min_n or n_cand < min_n:
+        return {
+            "verdict": "INSUFFICIENT",
+            "q": q,
+            "baseline_quantile": base_q,
+            "candidate_quantile": cand_q,
+            "tail_ratio": tail_ratio,
+            "exceed": exceed,
+            "expected": expected,
+            "p_value": None,
+            "n_baseline": n_base,
+            "n_candidate": n_cand,
+        }
+
+    p_value: Optional[float] = binom_sf(exceed, n_cand, 1.0 - q)
+    if tail_ratio > 1.0 + threshold and p_value < alpha:
+        verdict = "TAIL_REGRESSION"
+    else:
+        verdict = "PAR"
+
+    return {
+        "verdict": verdict,
+        "q": q,
+        "baseline_quantile": base_q,
+        "candidate_quantile": cand_q,
+        "tail_ratio": tail_ratio,
+        "exceed": exceed,
+        "expected": expected,
+        "p_value": p_value,
+        "n_baseline": n_base,
+        "n_candidate": n_cand,
+    }

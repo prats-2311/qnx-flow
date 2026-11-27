@@ -170,7 +170,10 @@ def cmd_bench(args, workspace: str):
     report = run_test_pipeline(workspace, bench_src, cfg, args.junit, args.markdown, html_path=html_out, native=native)
     return 0 if overall_passed(report, report.get("exit_code", 1)) else 1
 
-def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool = False, native=None):
+V2_TAIL_RULE = {"q": 0.95, "threshold": 0.25, "alpha": 0.01, "min_n": 100}
+
+
+def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool = False, native=None, tail=None):
     os.makedirs(os.path.join(workspace, "build"), exist_ok=True)
     out_bin = os.path.join("build", "test_runner")
     use_native = is_native_host(native)
@@ -212,7 +215,7 @@ def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool 
             report = execute_qemu_test(workspace, target_dir, cfg, native=use_native)
 
     ab_samples = report.get("ab_samples", {})
-    verdicts = verdicts_from_samples(ab_samples)
+    verdicts = verdicts_from_samples(ab_samples, tail=tail)
     failures = agent_failures(report, expected_cases=len(ab_samples))
     ok = ab_passed(report, report.get("exit_code", 1), verdicts) and len(failures) == 0
     exit_code = 0 if ok else 1
@@ -230,6 +233,7 @@ def _print_ab_report(payload, report):
     verdicts = payload["verdicts"]
     agent = payload["agent"]
     failures = payload["agent_failures"]
+    has_tail = any("tail" in res for res in verdicts.values())
 
     cps = None
     try:
@@ -240,11 +244,18 @@ def _print_ab_report(payload, report):
         cps = None
 
     unit = "µs" if cps else "cyc"
-    print("\n" + "=" * 92)
+    width = 114 if has_tail else 92
+    print("\n" + "=" * width)
     print("                     QNX-FLOW SAME-BOOT A/B REGRESSION REPORT")
-    print("=" * 92)
-    print(f" {'CASE':<28} | {'MEDIAN A (' + unit + ')':<14} | {'MEDIAN B (' + unit + ')':<14} | {'RATIO':<7} | {'P-VALUE':<9} | {'VERDICT'}")
-    print("-" * 92)
+    print("=" * width)
+    if has_tail:
+        print(
+            f" {'CASE':<24} | {'MEDIAN A (' + unit + ')':<13} | {'MEDIAN B (' + unit + ')':<13} | "
+            f"{'RATIO':<7} | {'P-VALUE':<9} | {'TAIL RATIO':<10} | {'TAIL':<15} | {'VERDICT'}"
+        )
+    else:
+        print(f" {'CASE':<28} | {'MEDIAN A (' + unit + ')':<14} | {'MEDIAN B (' + unit + ')':<14} | {'RATIO':<7} | {'P-VALUE':<9} | {'VERDICT'}")
+    print("-" * width)
 
     for name, res in verdicts.items():
         med_a = res.get("baseline_median", 0.0)
@@ -260,9 +271,24 @@ def _print_ab_report(payload, report):
         p_val = res.get("p_value")
         p_str = f"{p_val:.2e}" if p_val is not None else "N/A"
         verdict = res.get("verdict", "INSUFFICIENT")
-        print(f" {name:<28} | {a_str:<14} | {b_str:<14} | {ratio_str:<7} | {p_str:<9} | {verdict}")
+        if has_tail:
+            tail_res = res.get("tail") or {}
+            t_ratio = tail_res.get("tail_ratio")
+            if t_ratio is None:
+                t_ratio_str = "N/A"
+            elif t_ratio == float("inf"):
+                t_ratio_str = "inf"
+            else:
+                t_ratio_str = f"{t_ratio:.2f}x"
+            t_verdict = tail_res.get("verdict", "N/A")
+            print(
+                f" {name:<24} | {a_str:<13} | {b_str:<13} | {ratio_str:<7} | "
+                f"{p_str:<9} | {t_ratio_str:<10} | {t_verdict:<15} | {verdict}"
+            )
+        else:
+            print(f" {name:<28} | {a_str:<14} | {b_str:<14} | {ratio_str:<7} | {p_str:<9} | {verdict}")
 
-    print("-" * 92)
+    print("-" * width)
     if failures:
         print(" AGENT CHECK: FAILED")
         for f in failures:
@@ -278,7 +304,7 @@ def _print_ab_report(payload, report):
     elif not report.get("complete"):
         print(" INCOMPLETE: [QNX-FLOW-REPORT-END] was not received.")
     print(f" OVERALL EXIT CODE: {payload['exit_code']}")
-    print("=" * 92 + "\n")
+    print("=" * width + "\n")
 
 
 def cmd_ab(args, workspace: str):
@@ -286,7 +312,8 @@ def cmd_ab(args, workspace: str):
     if getattr(args, "timeout", None) is not None:
         cfg.timeout_sec = int(args.timeout)
     native = resolve_native_mode(args)
-    payload, report = run_ab_pipeline(workspace, args.suite, cfg, quiet=False, native=native)
+    tail_cfg = V2_TAIL_RULE if getattr(args, "tail", False) else None
+    payload, report = run_ab_pipeline(workspace, args.suite, cfg, quiet=False, native=native, tail=tail_cfg)
     _print_ab_report(payload, report)
 
     if args.json:
@@ -403,6 +430,7 @@ def main():
     p_ab.add_argument("--suite", "-s", required=True, help="Path to A/B suite C/C++ file")
     p_ab.add_argument("--json", help="Path to write JSON results")
     p_ab.add_argument("--timeout", type=int, help="Override QEMU timeout_sec from config")
+    p_ab.add_argument("--tail", action="store_true", default=False, help="Apply v2 pre-registered p95 tail rule (q=0.95, threshold=0.25, alpha=0.01, min_n=100)")
 
     # watch
     p_watch = subparsers.add_parser("watch", parents=[mode_parent], help="Watch source files and re-run tests on save")
