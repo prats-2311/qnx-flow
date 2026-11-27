@@ -97,12 +97,14 @@ Compare a baseline function and a candidate function in **one QNX boot** using t
 ```
 
 **Steer-by-Wire Priority-Inversion Demo ([`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c)):**
-Shares a torque-state lock across a priority-60 steering thread, a priority-10 diagnostics logger, and a priority-30 **simulated CAN burst** worker pinned to CPU 0 (no real CAN hardware bus):
+Shares a torque-state lock across a priority-60 steering thread, a priority-10 diagnostics logger, and a priority-30 **simulated CAN burst** worker pinned to CPU 0 (no real CAN hardware bus). Log: [`examples/logs/2026-11-27-tcg.log`](examples/logs/2026-11-27-tcg.log), summarized via [`examples/demo_summary.py`](examples/demo_summary.py):
 ```bash
 ./qnx-flow ab --suite examples/steer_by_wire_ab.c
 ```
-* `steer_ctl_same` -> **PAR** (`1.00x`, `47.83 µs` vs `47.79 µs` QEMU (emulated), `p=1.45e-02`): both arms use a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), boosting the priority-10 logger above the simulated CAN burst so steering does not block.
-* `steer_refactor_semaphore` -> **REGRESSION** (`4.76x`, `48.04 µs` vs `228.52 µs` QEMU (emulated), `p=2.49e-13`, CLI exit `1`): swapping the mutex for a `sem_t` drops priority inheritance, so the priority-30 simulated CAN burst preempts the logger holding the torque semaphore and delays the steering thread.
+- `steer_ctl_same`: median `47.71 µs` vs `47.60 µs` (`1.00x`, `p=4.28e-02`, QEMU (emulated)) -> **PAR**
+- `steer_refactor_semaphore`: median `47.98 µs` vs `222.63 µs` (`4.64x`, `p=2.49e-13`, QEMU (emulated)) -> **REGRESSION**
+
+Both arms start identical using a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), boosting the priority-10 logger above the simulated CAN burst; swapping the mutex for a `sem_t` drops priority inheritance, letting the simulated CAN burst preempt the logger and delay steering control (`qnx-flow ab` exits `1`).
 
 ### 6. Watch Mode (Inner-Loop)
 Poll local `.c`, `.cpp`, `.h`, `.json`, and `.py` files under `tests/`, `include/`, and `src/` every second and re-run the test pipeline on change:

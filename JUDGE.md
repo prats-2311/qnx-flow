@@ -45,14 +45,16 @@ python3 -m unittest discover -s tests/host
 
 ## 3. Steer-by-Wire Priority-Inversion Demo
 
-[`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) demonstrates a priority-inversion regression caught in one boot on CPU 0 (`_NTO_TCTL_RUNMASK` = `0x1`, **simulated** CAN burst — no physical CAN bus):
+[`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) demonstrates a priority-inversion regression caught in one boot on CPU 0 (`_NTO_TCTL_RUNMASK` = `0x1`, **simulated** CAN burst — no physical CAN bus). Recorded log: [`examples/logs/2026-11-27-tcg.log`](examples/logs/2026-11-27-tcg.log), generated via `python3 examples/demo_summary.py examples/logs/2026-11-27-tcg.log`:
 
 ```bash
 ./qnx-flow ab --suite examples/steer_by_wire_ab.c
 ```
 
-- `steer_ctl_same` -> **PAR** (`1.00x`, `47.83 µs` vs `47.79 µs` QEMU (emulated), `p=1.45e-02`): both arms protect shared torque state with a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), boosting the priority-10 diagnostics logger above the priority-30 simulated CAN burst.
-- `steer_refactor_semaphore` -> **REGRESSION** (`4.76x`, `48.04 µs` vs `228.52 µs` QEMU (emulated), `p=2.49e-13`, exits `1`): replacing the mutex with a `sem_t` disables priority inheritance, so the simulated CAN burst preempts the logger and blocks priority-60 steering control.
+- `steer_ctl_same`: median `47.71 µs` vs `47.60 µs` (`1.00x`, `p=4.28e-02`, QEMU (emulated)) -> **PAR**
+- `steer_refactor_semaphore`: median `47.98 µs` vs `222.63 µs` (`4.64x`, `p=2.49e-13`, QEMU (emulated)) -> **REGRESSION**
+
+With the default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), the priority-10 diagnostics logger is boosted above the priority-30 simulated CAN burst (`PAR`). Replacing the mutex with a `sem_t` disables priority inheritance, so the simulated CAN burst preempts the logger and blocks priority-60 steering control (`REGRESSION`, exits `1`).
 
 ---
 

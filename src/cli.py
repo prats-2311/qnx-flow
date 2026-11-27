@@ -346,9 +346,18 @@ def cmd_ab(args, workspace: str):
             f.write(report.get("raw_output", ""))
 
         target_dir = os.path.join(workspace, "build", "qemu_target")
-        qemu_argv = report.get("qemu_argv") or build_runner_argv(
+        raw_argv = report.get("qemu_argv") or build_runner_argv(
             workspace, target_dir, cfg, native=use_native
         )
+        ws_abs = os.path.abspath(workspace)
+        home_dir = os.path.expanduser("~")
+        qemu_argv = []
+        for item in raw_argv:
+            s = str(item).replace(ws_abs, "<workspace>")
+            if home_dir and home_dir != "/":
+                s = s.replace(home_dir, "<home>")
+            qemu_argv.append(s)
+
         env_sidecar = {
             "arch": cfg.target_arch,
             "accel": cfg.accel,

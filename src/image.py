@@ -14,9 +14,14 @@ def build_image_argv(
 ) -> List[str]:
     """Build an argv list to run mkqnximage without interpolating paths into a shell string."""
     validate_target_arch(config.target_arch)
-    mkqnx_argv = ["mkqnximage", "--type=qemu", "--clean", "--noprompt", "--ssh-ident=none"]
-    if config.target_arch == "aarch64le":
-        mkqnx_argv.append("--arch=aarch64le")
+    mkqnx_argv = [
+        "mkqnximage",
+        "--type=qemu",
+        f"--arch={config.target_arch}",
+        "--clean",
+        "--noprompt",
+        "--ssh-ident=none",
+    ]
 
     if is_native_host(native):
         return mkqnx_argv
@@ -60,6 +65,9 @@ def assemble_test_image(
 ) -> bool:
     snippets_dir = os.path.join(target_dir, "local", "snippets")
     os.makedirs(snippets_dir, exist_ok=True)
+    options_file = os.path.join(target_dir, "local", "options")
+    if os.path.exists(options_file):
+        os.remove(options_file)
 
     # Write custom IFS entries with executable permissions and C++ shared libraries
     ifs_files_path = os.path.join(snippets_dir, "ifs_files.custom")
