@@ -107,6 +107,17 @@ Shares a torque-state lock across a priority-60 steering thread, a priority-10 d
 - `steer_ctl_same`: median `15.30 µs` vs `15.34 µs` (`1.00x`, `p=5.16e-01`, QEMU (emulated)) -> **PAR**
 - `steer_refactor_semaphore`: median `15.36 µs` vs `199.17 µs` (`12.96x`, `p=1.41e-14`, QEMU (emulated)) -> **REGRESSION**
 
+Same suite under **QEMU KVM (nested virtualisation)** (`examples/demo_summary.py --env` on [`examples/logs/kvm/run1/steer.log`](examples/logs/kvm/run1/steer.log) and [`examples/logs/kvm/run2/steer.log`](examples/logs/kvm/run2/steer.log)):
+
+- KVM run 1:
+  - `steer_ctl_same`: median `4.18 µs` vs `4.18 µs` (`1.00x`, `p=4.91e-01`, QEMU KVM (nested virtualisation)) -> **PAR**
+  - `steer_refactor_semaphore`: median `4.29 µs` vs `145.85 µs` (`33.99x`, `p=1.43e-14`, QEMU KVM (nested virtualisation)) -> **REGRESSION**
+- KVM run 2:
+  - `steer_ctl_same`: median `4.18 µs` vs `4.18 µs` (`1.00x`, `p=5.80e-01`, QEMU KVM (nested virtualisation)) -> **PAR**
+  - `steer_refactor_semaphore`: median `4.44 µs` vs `140.99 µs` (`31.77x`, `p=1.43e-14`, QEMU KVM (nested virtualisation)) -> **REGRESSION**
+
+Without emulation overhead the base lock wait is about 4 µs, so the time lost to the missing priority inheritance stands out more on KVM, and the fixed demo ([`examples/logs/kvm/run1/fixed.log`](examples/logs/kvm/run1/fixed.log), [`examples/logs/kvm/run2/fixed.log`](examples/logs/kvm/run2/fixed.log)) is `PAR` on KVM too.
+
 Both arms use a default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`) initially; swapping the mutex for a `sem_t` drops priority inheritance and delays steering control (`qnx-flow ab` exits `1`). An earlier version of this demo timed the whole control step and skipped the simulated CAN load in the mutex arm (4.64×). It now times only the steering thread's lock wait, with the load running in both arms. Supporting artifacts: [`examples/steer_by_wire_functional.c`](examples/steer_by_wire_functional.c) (functional check passes for both implementations) and [`examples/steer_by_wire_fixed_ab.c`](examples/steer_by_wire_fixed_ab.c) (`steer_fix_mutex_restored` passes at `PAR`).
 
 ### 6. Watch Mode (Inner-Loop)

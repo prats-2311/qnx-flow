@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Print steer-by-wire A/B demo summary lines directly from a saved serial log."""
 import argparse
+import json
 import os
 import sys
 
@@ -11,8 +12,23 @@ if ROOT not in sys.path:
 from src.abharness import verdicts_from_samples  # noqa: E402
 from src.serial_parser import parse_serial  # noqa: E402
 
+_ACCEL_LABELS = {
+    "kvm": "QEMU KVM (nested virtualisation)",
+    "tcg": "QEMU (emulated)",
+}
 
-def summarize_demo_log(log_path: str) -> str:
+
+def _accel_label_for_log(log_path: str) -> str:
+    env_path = f"{log_path}.env.json"
+    with open(env_path, "r", encoding="utf-8") as f:
+        env = json.load(f)
+    accel = env.get("accel")
+    if accel not in _ACCEL_LABELS:
+        raise RuntimeError(f"Unsupported or missing accel in {env_path}: {accel!r}")
+    return _ACCEL_LABELS[accel]
+
+
+def summarize_demo_log(log_path: str, use_env: bool = False) -> str:
     with open(log_path, "r", encoding="utf-8", errors="replace") as f:
         report = parse_serial(f)
 
@@ -26,6 +42,7 @@ def summarize_demo_log(log_path: str) -> str:
     if cps <= 0.0:
         raise RuntimeError("Missing positive cycles_per_sec (cps) in serial log")
 
+    label = _accel_label_for_log(log_path) if use_env else "QEMU (emulated)"
     verdicts = verdicts_from_samples(report.get("ab_samples", {}))
     lines = []
     for name, res in verdicts.items():
@@ -36,7 +53,7 @@ def summarize_demo_log(log_path: str) -> str:
         p_str = f"{p_val:.2e}" if p_val is not None else "N/A"
         lines.append(
             f"- `{name}`: median `{med_a_us:.2f} µs` vs `{med_b_us:.2f} µs` "
-            f"(`{ratio:.2f}x`, `p={p_str}`, QEMU (emulated)) -> **{res['verdict']}**"
+            f"(`{ratio:.2f}x`, `p={p_str}`, {label}) -> **{res['verdict']}**"
         )
     return "\n".join(lines)
 
@@ -44,8 +61,9 @@ def summarize_demo_log(log_path: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Format steer-by-wire demo results from a serial log.")
     parser.add_argument("log", help="Path to saved QNX serial log file")
+    parser.add_argument("--env", action="store_true", help="Label each line using <log>.env.json accel")
     args = parser.parse_args()
-    print(summarize_demo_log(args.log))
+    print(summarize_demo_log(args.log, use_env=args.env))
     return 0
 
 
