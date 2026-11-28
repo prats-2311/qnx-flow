@@ -28,7 +28,7 @@ QNX runs "the systems people bet their lives on, from medical devices and factor
 **`qnx-flow`** packages QNX SDP 8.0 cross-compilation and headless QEMU execution into a Python 3 standard-library CLI, stdio MCP server, and CI-gateable A/B timing harness:
 1. **Cross-compiles** C/C++ project tests using QNX SDP 8.0 `qcc` (`x86_64` verified end to end; `aarch64le` verified under QEMU TCG (emulated), smoke suite).
 2. **Synthesizes a bootable QNX IFS image** (`mkqnximage`) embedding the microkernel, custom startup hooks (`ifs_start.custom`), and the compiled test binary.
-3. **Boots headless QEMU** (`qemu-system-x86_64` for `x86_64`; `qemu-system-aarch64 -machine virt -cpu cortex-a57` under TCG for `aarch64le`) without interactive prompts and captures virtual serial (`COM1`) output. HVF on Apple Silicon does not boot `aarch64le` (GIC issue), and KVM (`--accel kvm`) is `x86_64`-only in this tool.
+3. **Boots headless QEMU** (`qemu-system-x86_64` for `x86_64`; `qemu-system-aarch64 -machine virt -cpu cortex-a57` under TCG for `aarch64le`) without interactive prompts and captures virtual serial (`COM1`) output. `aarch64le`: TCG only (Apple Silicon HVF is not supported yet), and KVM (`--accel kvm`) is `x86_64`-only in this tool.
 4. **Runs same-boot interleaved A/B timing gates and unit checks** in QEMU (emulated) execution using `ClockCycles()`, `SYSPAGE_ENTRY(qtime)->cycles_per_sec`, `include/qnx_test.h`, and `include/qnx_flow_agent.h`, failing the command when regressions, missing proofs, crashes, or incomplete reports occur.
 5. **Outputs identical verdict JSON from `ab --json` and `qnx_ab_compare` (MCP)** plus JUnit XML, GitHub Step Summary Markdown, and HTML reports; any CI job can gate on the exit code (the shipped GitHub Actions workflow is untested).
 
@@ -65,7 +65,7 @@ What is new:
 `qnx-flow` is implemented with the Python 3 standard library only (zero third-party dependencies) alongside two header-only C libraries ([`include/qnx_test.h`](include/qnx_test.h) and [`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)). It runs natively when `qcc` is on `PATH` or inside Docker (`qnx-dev`), returns the same JSON from `ab --json` and the `qnx_ab_compare` MCP tool over stdio, and lets any CI job gate on its exit code.
 
 #### What's Next
-Measuring `--accel kvm` on a Linux host with QNX SDP 8.0 and adding physical hardware-in-the-loop targets.
+Collecting physical hardware-in-the-loop timing on bare-metal targets and running the KVM gate in GitHub Actions following QNX's devblog *Setting up QNX build pipelines in open-source repositories* (2026-11-23).
 
 ---
 

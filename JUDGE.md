@@ -45,7 +45,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./qnx-flow mcp
 python3 -m unittest discover -s tests/host
 ```
 
-`./qnx-flow test` compiles `tests/example_suite.c`, runs `mkqnximage`, boots `qemu-system-x86_64`, captures `[QNX-FLOW-REPORT-START]` ... `[QNX-FLOW-REPORT-END]` serial markers with `ClockCycles()` / QEMU (emulated) microsecond measurements, shuts down the guest cleanly, and writes `reports/junit.xml`. All timings in this repository are **QEMU (emulated)**; `--accel kvm` is supported in CLI/config, not yet measured.
+`./qnx-flow test` compiles `tests/example_suite.c`, runs `mkqnximage`, boots `qemu-system-x86_64`, captures `[QNX-FLOW-REPORT-START]` ... `[QNX-FLOW-REPORT-END]` serial markers with `ClockCycles()` / QEMU (emulated) microsecond measurements, shuts down the guest cleanly, and writes `reports/junit.xml`. TCG timings on the M4 Max are labelled **QEMU (emulated)**, and KVM timings come from a GCP `n2-standard-4` VM with nested virtualisation, labelled **QEMU KVM (nested virtualisation)**.
 
 ---
 
@@ -99,7 +99,7 @@ With the default QNX `pthread_mutex_t` (`PTHREAD_PRIO_INHERIT`), the priority-10
 
 ## 5. Pre-Registered Evaluation Results
 
-**Environment:** Every timing is **QEMU (emulated)** under `QEMU TCG (emulated)` on `Apple M4 Max (Darwin 27.2.0 arm64)`, `QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)`, QNX SDP `8.0.0.00141T202311271501L`. **KVM (`--accel kvm`) is supported, not yet measured** (no KVM log exists yet).
+**Environment:** TCG runs use `QEMU TCG (emulated)` on `Apple M4 Max (Darwin 27.2.0 arm64)` (`QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)`, QNX SDP `8.0.0.00141T202311271501L`) and are labelled **QEMU (emulated)**; KVM runs come from a GCP `n2-standard-4` VM with nested virtualisation and are labelled **QEMU KVM (nested virtualisation)**.
 
 ### v1 Suite (22 cases × 40 pairs) — Caveat
 Pre-registration: [`eval/PREREGISTRATION.md`](eval/PREREGISTRATION.md) · Labels: [`eval/labels.jsonl`](eval/labels.jsonl) · Raw serial log: [`eval/logs/2026-11-27-qemu-tcg.log`](eval/logs/2026-11-27-qemu-tcg.log) · Scored output: [`eval/results.json`](eval/results.json).
@@ -173,9 +173,11 @@ What is new here:
 
 ## 7. Honest Limits & Known Scope
 
-- **Emulated Execution:** Every timing in this repository is **QEMU (emulated)** (`QEMU TCG (emulated)`), subject to host scheduler jitter rather than bare-metal hardware determinism. KVM (`--accel kvm`) is `x86_64`-only in this tool and **supported, not yet measured** until a KVM log exists.
+- **Virtualised Execution Scope:** TCG timings on the M4 Max are labelled **QEMU (emulated)**, subject to software-emulation overhead and host scheduler jitter. **The KVM runs are nested virtualisation on a cloud VM (GCP `n2-standard-4`), not bare metal**, labelled **QEMU KVM (nested virtualisation)**. Real bare-metal hardware timing has not been run yet.
+- **Run 1 Provenance:** **Run 1's `git_commit` is unknown** because it executed from a `git archive` copy of `fbad88c`, while run 2 executed from a clone and records `fbad88c`.
+- **Two KVM Runs Only:** **There are 2 KVM runs.** Variance across runs is visible (`v2_mem_8pct`: `1.102` in run 1 vs `1.089` in run 2), not characterised.
 - **v1 Priority-Inversion Measurement:** v1's two priority-inversion cases timed the whole step, and cancelled the medium-priority load in the inheritance arm; they show the effect but overstate the ratio. v1 is published as run.
-- **Target Architecture Scope:** `x86_64` verified end to end (full suites + v1/v2 eval + demo); `aarch64le` verified under QEMU TCG (emulated), smoke suite (`--arch aarch64le`, `qemu-system-aarch64 -machine virt -cpu cortex-a57`). Apple Silicon HVF does not boot `aarch64le` (GICv2/GICv3 QEMU assertion; see [`spikes/hvf-aarch64.md`](spikes/hvf-aarch64.md)), and KVM is `x86_64`-only in `qnx-flow`.
+- **Target Architecture Scope:** `x86_64` verified end to end (full suites + v1/v2 eval + demo); `aarch64le`: TCG only (smoke suite verified with `qemu-system-aarch64 -machine virt -cpu cortex-a57`; Apple Silicon HVF is not supported yet; see [`spikes/hvf-aarch64.md`](spikes/hvf-aarch64.md)), and KVM is `x86_64`-only in `qnx-flow`.
 - **Rare-Tail Boundary:** With `--tail` at `q=0.95`, tail spikes occurring in fewer than 5% of calls (e.g., `v2_tail_2pct_3x` at 2%) do not move the 95th percentile and are missed.
 - **Simulated CAN Burst in Demo:** [`examples/steer_by_wire_ab.c`](examples/steer_by_wire_ab.c) uses a priority-30 CPU spin to simulate a CAN burst; no physical CAN hardware bus is attached.
 - **Timing-Inferred Inheritance:** Inheritance is inferred from timing; no kernel trace (tracelogger) is captured.
