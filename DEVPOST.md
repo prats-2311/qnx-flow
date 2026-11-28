@@ -61,6 +61,24 @@ What is new:
 - **Pre-registered labels** (`eval/labels.jsonl`, `eval/v2/labels.jsonl`) with a published false-alarm bound and pre-predicted misses (`reg_tail_spike`, `v2_tail_2pct_3x`);
 - [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
+**Why not a fixed budget?**
+A fixed budget has to sit above normal variation, so a slowdown smaller than that headroom passes while noisy unchanged code can still break it; comparing against the old code in the same boot makes the threshold relative (10%). [`docs/budget_compare.py`](docs/budget_compare.py) compares `qnx-flow` against a **fixed budget** set to the **slowest baseline** (arm A) sample of each case in each run, flagging arm B if its nearest-rank `p99` exceeds that limit:
+
+| Run | Method | TP | TN | FP | FN |
+|---|---|---:|---:|---:|---:|
+| TCG (emulated) | fixed budget | 5 | 8 | 1 | 4 |
+| TCG (emulated) | qnx-flow | 8 | 9 | 0 | 1 |
+| KVM run 1 | fixed budget | 6 | 5 | 4 | 3 |
+| KVM run 1 | qnx-flow | 8 | 8 | 1 | 1 |
+| KVM run 2 | fixed budget | 6 | 8 | 1 | 3 |
+| KVM run 2 | qnx-flow | 8 | 9 | 0 | 1 |
+
+- **TCG (emulated) fixed-budget errors:** FP: `v2_ctl_identical_mem`; FN: `v2_cpu_12pct`, `v2_cpu_15pct`, `v2_cpu_20pct`, `v2_mem_15pct`
+- **KVM run 1 fixed-budget errors:** FP: `v2_cpu_5pct`, `v2_ctl_identical_mem`, `v2_ctl_identical_noisy`, `v2_faster_cpu_15pct`; FN: `v2_cpu_12pct`, `v2_mem_15pct`, `v2_tail_20pct_2x`
+- **KVM run 2 fixed-budget errors:** FP: `v2_ctl_identical_noisy`; FN: `v2_cpu_15pct`, `v2_mem_15pct`, `v2_tail_20pct_2x`
+
+This comparison rule was **not pre-registered**: it was chosen after the runs as the tightest budget the baseline never breaks, and it was the only rule scored. An absolute fixed budget is for an absolute deadline guarantee, which `qnx-flow` does not replace — use both when a deadline exists.
+
 #### How We Built It
 `qnx-flow` is implemented with the Python 3 standard library only (zero third-party dependencies) alongside two header-only C libraries ([`include/qnx_test.h`](include/qnx_test.h) and [`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)). It runs natively when `qcc` is on `PATH` or inside Docker (`qnx-dev`), returns the same JSON from `ab --json` and the `qnx_ab_compare` MCP tool over stdio, and lets any CI job gate on its exit code.
 
