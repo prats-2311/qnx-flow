@@ -1,0 +1,94 @@
+# Manual QNX KVM regression gate following QNX devblog:
+# "Setting up QNX build pipelines in open-source repositories" (2026-11-23)
+# https://qnx.software/en/blog/2026/setting-up-qnx-build-pipelines-in-open-source-repositories
+# Expected archives inside ghcr.io/<owner>/qnx-sdp800:<tag>:
+#   - sdp800.tar.gz   (unpacked into qnx/sdp800)
+#   - dot-qnx.tar.gz  (unpacked into qnx/dot-qnx)
+
+name: QNX KVM Regression Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdp_tag:
+        description: "Tag for private GHCR qnx-sdp800 ORAS package"
+        required: false
+        default: "v1"
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  qnx-kvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable KVM and verify /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          if [ ! -e /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is not available; refusing silent TCG fallback." >&2
+            exit 1
+          fi
+
+      - name: Install ORAS CLI
+        uses: oras-project/setup-oras@v1
+
+      - name: Pull and unpack QNX SDP 8.0 and build qnx-dev Docker image
+        env:
+          ORAS_PASSWORD: ${{ secrets.QNX_PACKAGE_TOKEN }}
+        run: |
+          printf '%s\n' "$ORAS_PASSWORD" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          mkdir -p /tmp/qnx-pkg qnx/sdp800 qnx/dot-qnx
+          oras pull ghcr.io/${{ github.repository_owner }}/qnx-sdp800:${{ inputs.sdp_tag }} -o /tmp/qnx-pkg
+          tar -xzf /tmp/qnx-pkg/sdp800.tar.gz -C qnx/sdp800
+          tar -xzf /tmp/qnx-pkg/dot-qnx.tar.gz -C qnx/dot-qnx
+          rm -rf /tmp/qnx-pkg
+          docker build -t qnx-dev qnx/
+
+      - name: Run steer-by-wire KVM A/B gates (fixed PAR and regression exit 1)
+        run: |
+          mkdir -p reports/kvm
+          ./qnx-flow ab --suite examples/steer_by_wire_fixed_ab.c --accel kvm --save-log reports/kvm/fixed.log
+          set +e
+          ./qnx-flow ab --suite examples/steer_by_wire_ab.c --accel kvm --save-log reports/kvm/steer.log
+          rc=$?
+          set -e
+          if [ "$rc" -ne 1 ]; then
+            echo "ERROR: expected examples/steer_by_wire_ab.c to exit 1, got $rc" >&2
+            exit 1
+          fi
+
+      - name: Append rendered KVM reports to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## QNX KVM Regression Gate Summary"
+            if [ -f reports/kvm/fixed.log ]; then
+              echo "### Steer-by-Wire Fixed Demo (PAR expected)"
+              echo '```text'
+              python3 examples/render_log.py reports/kvm/fixed.log
+              echo '```'
+            fi
+            if [ -f reports/kvm/steer.log ]; then
+              echo "### Steer-by-Wire Regression Demo (REGRESSION exit 1 expected)"
+              echo '```text'
+              python3 examples/render_log.py reports/kvm/steer.log
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload KVM logs artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qnx-kvm-reports
+          path: reports/kvm/
