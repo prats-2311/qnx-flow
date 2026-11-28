@@ -1,0 +1,578 @@
+{
+  "timestamp": "2026-11-27T21:07:01Z",
+  "log_path": "eval/kvm/run1/v2.log",
+  "log_sha256": "749bd3ab5a284c37cedb7006394f0ce31f495d945b17cecad8a8d3417d06e898",
+  "labels_path": "eval/v2/labels.jsonl",
+  "labels_sha256": "0626fbdef3810cf4a52a4b87a55369fc34e653c12784d2ee067c6d25a326bbed",
+  "decision_rule": {
+    "threshold": 0.1,
+    "alpha": 0.01,
+    "min_n": 10,
+    "tail": {
+      "q": 0.95,
+      "threshold": 0.25,
+      "alpha": 0.01,
+      "min_n": 100
+    }
+  },
+  "environment": {
+    "accelerator": "QEMU/KVM",
+    "host": "Apple M4 Max (Darwin 27.2.0 arm64)",
+    "qemu_version": "QEMU in qnx-dev (KVM, GCP n2-standard-4 nested)",
+    "sdp_version": "8.0.0.00141T202311271501L (8.0 Build 141 - November 27, 2023)",
+    "git_commit": "unknown"
+  },
+  "complete": true,
+  "crashed": false,
+  "agent": {
+    "measure_policy": "FIFO",
+    "measure_prio": "60",
+    "reporter_prio": "10",
+    "runmask": "0x1",
+    "resmgr": "/dev/qnxflow",
+    "resmgr_read_ok": "1",
+    "msgsend_batches": "18",
+    "cps": "2800002632",
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "machine": "x86pc"
+  },
+  "agent_failures": [],
+  "scores": {
+    "tp": 8,
+    "tn": 8,
+    "fp": 1,
+    "fn": 1,
+    "missing": 0,
+    "catch_rate_pct": 88.88888888888889,
+    "false_alarm_rate_pct": 11.11111111111111
+  },
+  "measured": {
+    "v2_cpu_12pct": "REGRESSION",
+    "v2_cpu_15pct": "REGRESSION",
+    "v2_cpu_20pct": "REGRESSION",
+    "v2_cpu_25pct": "REGRESSION",
+    "v2_mem_15pct": "REGRESSION",
+    "v2_mem_25pct": "REGRESSION",
+    "v2_tail_10pct_3x": "REGRESSION",
+    "v2_tail_20pct_2x": "REGRESSION",
+    "v2_tail_2pct_3x": "PAR",
+    "v2_cpu_5pct": "PAR",
+    "v2_cpu_8pct": "PAR",
+    "v2_mem_8pct": "REGRESSION",
+    "v2_ctl_identical_cpu": "PAR",
+    "v2_ctl_identical_mem": "PAR",
+    "v2_ctl_identical_noisy": "PAR",
+    "v2_ctl_code_layout": "PAR",
+    "v2_ctl_tail_both": "PAR",
+    "v2_faster_cpu_15pct": "FASTER"
+  },
+  "verdicts": {
+    "v2_cpu_12pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.1199681418551812,
+      "p_value": 1.5121422721292147e-34,
+      "baseline_median": 161968.0,
+      "candidate_median": 181399.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 528330.0,
+        "candidate_quantile": 546113.7999999999,
+        "tail_ratio": 1.0336604016429125,
+        "exceed": 15,
+        "expected": 10.000000000000009,
+        "p_value": 0.07813441567325666,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_cpu_15pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.149948753411294,
+      "p_value": 1.3170429141771459e-52,
+      "baseline_median": 161962.0,
+      "candidate_median": 186248.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 203647.19999999998,
+        "candidate_quantile": 228816.3,
+        "tail_ratio": 1.123591682085489,
+        "exceed": 18,
+        "expected": 10.000000000000009,
+        "p_value": 0.012089443730889665,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_cpu_20pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.1999567781173783,
+      "p_value": 2.1785763695558022e-52,
+      "baseline_median": 161955.0,
+      "candidate_median": 194339.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 203332.3,
+        "candidate_quantile": 235532.69999999998,
+        "tail_ratio": 1.1583634277485673,
+        "exceed": 17,
+        "expected": 10.000000000000009,
+        "p_value": 0.02379945974717293,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_cpu_25pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.2499197312850403,
+      "p_value": 1.3491292805599304e-56,
+      "baseline_median": 161956.0,
+      "candidate_median": 202432.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "TAIL_REGRESSION",
+        "q": 0.95,
+        "baseline_quantile": 177203.29999999955,
+        "candidate_quantile": 245072.4,
+        "tail_ratio": 1.3830013323679673,
+        "exceed": 200,
+        "expected": 10.000000000000009,
+        "p_value": 6.223015277862247e-261,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_mem_15pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.1595303867403315,
+      "p_value": 2.26099267412715e-45,
+      "baseline_median": 2896.0,
+      "candidate_median": 3358.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 4496.4,
+        "candidate_quantile": 5156.7,
+        "tail_ratio": 1.146850813984521,
+        "exceed": 15,
+        "expected": 10.000000000000009,
+        "p_value": 0.07813441567325666,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_mem_25pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.2849811837153609,
+      "p_value": 2.563061632370965e-50,
+      "baseline_median": 2923.0,
+      "candidate_median": 3756.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 4202.499999999998,
+        "candidate_quantile": 5360.799999999999,
+        "tail_ratio": 1.2756216537775138,
+        "exceed": 17,
+        "expected": 10.000000000000009,
+        "p_value": 0.02379945974717293,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_tail_10pct_3x": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.0001111440426793,
+      "p_value": 0.008354688043033956,
+      "baseline_median": 161952.0,
+      "candidate_median": 161970.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "TAIL_REGRESSION",
+        "q": 0.95,
+        "baseline_quantile": 204103.6,
+        "candidate_quantile": 485928.7,
+        "tail_ratio": 2.3807943612949503,
+        "exceed": 23,
+        "expected": 10.000000000000009,
+        "p_value": 0.0001904272647943962,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_tail_20pct_2x": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.0003149003433032,
+      "p_value": 5.1639609213855834e-11,
+      "baseline_median": 161956.0,
+      "candidate_median": 162007.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "TAIL_REGRESSION",
+        "q": 0.95,
+        "baseline_quantile": 202680.3,
+        "candidate_quantile": 332215.6,
+        "tail_ratio": 1.6391114479305586,
+        "exceed": 49,
+        "expected": 10.000000000000009,
+        "p_value": 1.3724215926215365e-20,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_tail_2pct_3x": {
+      "verdict": "PAR",
+      "median_ratio": 1.0000493970472915,
+      "p_value": 0.886509294893322,
+      "baseline_median": 161953.0,
+      "candidate_median": 161961.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 205787.0,
+        "candidate_quantile": 206370.4,
+        "tail_ratio": 1.0028349701390271,
+        "exceed": 11,
+        "expected": 10.000000000000009,
+        "p_value": 0.4169328179188293,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_cpu_5pct": {
+      "verdict": "PAR",
+      "median_ratio": 1.0498953438833285,
+      "p_value": 3.6696321000234794e-42,
+      "baseline_median": 161959.0,
+      "candidate_median": 170040.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 203615.1,
+        "candidate_quantile": 211305.4,
+        "tail_ratio": 1.037768809877067,
+        "exceed": 12,
+        "expected": 10.000000000000009,
+        "p_value": 0.3002442966457815,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_cpu_8pct": {
+      "verdict": "PAR",
+      "median_ratio": 1.079837250798002,
+      "p_value": 1.3632745826215077e-46,
+      "baseline_median": 161967.0,
+      "candidate_median": 174898.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 204597.69999999998,
+        "candidate_quantile": 197541.29999999984,
+        "tail_ratio": 0.9655108537388243,
+        "exceed": 10,
+        "expected": 10.000000000000009,
+        "p_value": 0.5452901913191818,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_mem_8pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.1024428684003151,
+      "p_value": 2.2237454338512163e-48,
+      "baseline_median": 2538.0,
+      "candidate_median": 2798.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "REGRESSION",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 2764.2,
+        "candidate_quantile": 3010.1,
+        "tail_ratio": 1.0889588307647782,
+        "exceed": 113,
+        "expected": 10.000000000000009,
+        "p_value": 1.9403667333758121e-91,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_ctl_identical_cpu": {
+      "verdict": "PAR",
+      "median_ratio": 0.9999444300374171,
+      "p_value": 0.06915847841408755,
+      "baseline_median": 161958.0,
+      "candidate_median": 161949.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 203542.19999999998,
+        "candidate_quantile": 203271.9,
+        "tail_ratio": 0.9986720198563247,
+        "exceed": 10,
+        "expected": 10.000000000000009,
+        "p_value": 0.5452901913191818,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_ctl_identical_mem": {
+      "verdict": "PAR",
+      "median_ratio": 1.0040617384240456,
+      "p_value": 2.3686083048360408e-05,
+      "baseline_median": 2462.0,
+      "candidate_median": 2472.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 2498.1,
+        "candidate_quantile": 2518.2999999999997,
+        "tail_ratio": 1.0080861454705576,
+        "exceed": 25,
+        "expected": 10.000000000000009,
+        "p_value": 2.6067531298912522e-05,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_ctl_identical_noisy": {
+      "verdict": "PAR",
+      "median_ratio": 1.0026245715960198,
+      "p_value": 0.9724004577711747,
+      "baseline_median": 235467.0,
+      "candidate_median": 236085.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 392136.8,
+        "candidate_quantile": 390088.8,
+        "tail_ratio": 0.9947773328083465,
+        "exceed": 9,
+        "expected": 10.000000000000009,
+        "p_value": 0.672975536586548,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_ctl_code_layout": {
+      "verdict": "PAR",
+      "median_ratio": 0.9999073748170653,
+      "p_value": 0.04698602758632231,
+      "baseline_median": 161943.0,
+      "candidate_median": 161928.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 204119.6,
+        "candidate_quantile": 203694.9,
+        "tail_ratio": 0.9979193570828082,
+        "exceed": 9,
+        "expected": 10.000000000000009,
+        "p_value": 0.672975536586548,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_ctl_tail_both": {
+      "verdict": "PAR",
+      "median_ratio": 0.9999012248123271,
+      "p_value": 0.2729196852718182,
+      "baseline_median": 161984.0,
+      "candidate_median": 161968.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "PAR",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 485864.4,
+        "candidate_quantile": 485858.6,
+        "tail_ratio": 0.999988062512915,
+        "exceed": 10,
+        "expected": 10.000000000000009,
+        "p_value": 0.5452901913191818,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    },
+    "v2_faster_cpu_15pct": {
+      "verdict": "FASTER",
+      "median_ratio": 0.8499370261526684,
+      "p_value": 5.732740430974612e-50,
+      "baseline_median": 161972.0,
+      "candidate_median": 137666.0,
+      "n_baseline": 200,
+      "n_candidate": 200,
+      "median_verdict": "FASTER",
+      "tail": {
+        "verdict": "PAR",
+        "q": 0.95,
+        "baseline_quantile": 203990.69999999998,
+        "candidate_quantile": 181680.69999999998,
+        "tail_ratio": 0.8906322690201073,
+        "exceed": 4,
+        "expected": 10.000000000000009,
+        "p_value": 0.9909516236038984,
+        "n_baseline": 200,
+        "n_candidate": 200
+      }
+    }
+  },
+  "labels": [
+    {
+      "name": "v2_cpu_12pct",
+      "expected_regression": true,
+      "category": "cpu_sweep",
+      "rationale": "Candidate runs the shared ~60k-cycle CPU workload for 1.12x the iterations. Just above the 10% threshold; may be missed (stated in advance)."
+    },
+    {
+      "name": "v2_cpu_15pct",
+      "expected_regression": true,
+      "category": "cpu_sweep",
+      "rationale": "Same workload, 1.15x iterations."
+    },
+    {
+      "name": "v2_cpu_20pct",
+      "expected_regression": true,
+      "category": "cpu_sweep",
+      "rationale": "Same workload, 1.20x iterations."
+    },
+    {
+      "name": "v2_cpu_25pct",
+      "expected_regression": true,
+      "category": "cpu_sweep",
+      "rationale": "Same workload, 1.25x iterations (repeats v1's hardest catch at n=200)."
+    },
+    {
+      "name": "v2_mem_15pct",
+      "expected_regression": true,
+      "category": "mem_sweep",
+      "rationale": "Candidate copies 1.15x the bytes of the baseline's 16 KiB memcpy workload."
+    },
+    {
+      "name": "v2_mem_25pct",
+      "expected_regression": true,
+      "category": "mem_sweep",
+      "rationale": "Candidate copies 1.25x the bytes."
+    },
+    {
+      "name": "v2_tail_10pct_3x",
+      "expected_regression": true,
+      "category": "tail_latency",
+      "rationale": "Same workload; every 10th candidate call does 3x the work. Median unchanged; the tail rule should flag it."
+    },
+    {
+      "name": "v2_tail_20pct_2x",
+      "expected_regression": true,
+      "category": "tail_latency",
+      "rationale": "Same workload; every 5th candidate call does 2x the work."
+    },
+    {
+      "name": "v2_tail_2pct_3x",
+      "expected_regression": true,
+      "category": "tail_latency",
+      "rationale": "Same workload; every 50th candidate call does 3x the work. A real regression rarer than 5% of calls, which the p95 rule cannot see: expected miss (stated in advance)."
+    },
+    {
+      "name": "v2_cpu_5pct",
+      "expected_regression": false,
+      "category": "below_threshold",
+      "rationale": "Candidate does 1.05x the work; below the 10% threshold, must not be flagged."
+    },
+    {
+      "name": "v2_cpu_8pct",
+      "expected_regression": false,
+      "category": "below_threshold",
+      "rationale": "Candidate does 1.08x the work; below the threshold."
+    },
+    {
+      "name": "v2_mem_8pct",
+      "expected_regression": false,
+      "category": "below_threshold",
+      "rationale": "Candidate copies 1.08x the bytes; below the threshold."
+    },
+    {
+      "name": "v2_ctl_identical_cpu",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same function in both arms (A/A), CPU workload."
+    },
+    {
+      "name": "v2_ctl_identical_mem",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same function in both arms (A/A), memcpy workload."
+    },
+    {
+      "name": "v2_ctl_identical_noisy",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same high-variance, data-dependent function in both arms with the same input sequence (A/A)."
+    },
+    {
+      "name": "v2_ctl_code_layout",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Two textually identical functions at different addresses."
+    },
+    {
+      "name": "v2_ctl_tail_both",
+      "expected_regression": false,
+      "category": "tail_control",
+      "rationale": "Both arms have the same every-10th-call 3x spike; the tail rule must not flag identical tails."
+    },
+    {
+      "name": "v2_faster_cpu_15pct",
+      "expected_regression": false,
+      "category": "faster",
+      "rationale": "Candidate does 0.85x the work; an optimisation must not be flagged."
+    }
+  ]
+}

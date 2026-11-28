@@ -1,0 +1,402 @@
+{
+  "timestamp": "2026-11-27T21:07:01Z",
+  "log_path": "eval/kvm/run2/v1.log",
+  "log_sha256": "984580d7c8adb2f2de8576b8922af8d88b90add1fb1056088ae345b902d9e093",
+  "labels_path": "eval/labels.jsonl",
+  "labels_sha256": "3b76ff2fe6cc242645369ecda72140a7aa288262eb17d9394d514b57665ae93f",
+  "decision_rule": {
+    "threshold": 0.1,
+    "alpha": 0.01,
+    "min_n": 10
+  },
+  "environment": {
+    "accelerator": "QEMU/KVM",
+    "host": "Apple M4 Max (Darwin 27.2.0 arm64)",
+    "qemu_version": "QEMU in qnx-dev (KVM, GCP n2-standard-4 nested)",
+    "sdp_version": "8.0.0.00141T202311271501L (8.0 Build 141 - November 27, 2023)",
+    "git_commit": "fbad88ca182384d39ee96a1763ea0f8219fe1343"
+  },
+  "complete": true,
+  "crashed": false,
+  "agent": {
+    "measure_policy": "FIFO",
+    "measure_prio": "60",
+    "reporter_prio": "10",
+    "runmask": "0x1",
+    "resmgr": "/dev/qnxflow",
+    "resmgr_read_ok": "1",
+    "msgsend_batches": "22",
+    "cps": "2800105089",
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "machine": "x86pc"
+  },
+  "agent_failures": [],
+  "scores": {
+    "tp": 10,
+    "tn": 11,
+    "fp": 0,
+    "fn": 1,
+    "missing": 0,
+    "catch_rate_pct": 90.9090909090909,
+    "false_alarm_rate_pct": 0.0
+  },
+  "measured": {
+    "reg_cpu_25pct": "REGRESSION",
+    "reg_cpu_50pct": "REGRESSION",
+    "reg_cpu_2x": "REGRESSION",
+    "reg_malloc_in_loop": "REGRESSION",
+    "reg_kernel_call_per_item": "REGRESSION",
+    "reg_msgsend_roundtrip": "REGRESSION",
+    "reg_memcpy_extra": "REGRESSION",
+    "reg_log_formatting": "REGRESSION",
+    "reg_prio_inversion_sem": "REGRESSION",
+    "reg_prio_inversion_noinherit": "REGRESSION",
+    "reg_tail_spike": "PAR",
+    "ctl_identical_cpu": "PAR",
+    "ctl_identical_memcpy": "PAR",
+    "ctl_identical_ipc": "PAR",
+    "ctl_identical_mutex": "PAR",
+    "ctl_identical_noisy": "PAR",
+    "ctl_code_layout": "PAR",
+    "ctl_prio_inheritance_both": "PAR",
+    "ctl_refactor_equivalent": "PAR",
+    "ctl_below_threshold_5pct": "PAR",
+    "faster_cpu_half": "FASTER",
+    "faster_remove_malloc": "FASTER"
+  },
+  "verdicts": {
+    "reg_cpu_25pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.2501080473679662,
+      "p_value": 1.557136107204095e-09,
+      "baseline_median": 161966.0,
+      "candidate_median": 202475.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_cpu_50pct": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.5020221666512303,
+      "p_value": 1.4310434655852212e-14,
+      "baseline_median": 161955.0,
+      "candidate_median": 243260.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_cpu_2x": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.988775491303784,
+      "p_value": 1.4290265347862e-14,
+      "baseline_median": 161967.0,
+      "candidate_median": 322116.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_malloc_in_loop": {
+      "verdict": "REGRESSION",
+      "median_ratio": 68.34104046242774,
+      "p_value": 1.329142487779061e-14,
+      "baseline_median": 173.0,
+      "candidate_median": 11823.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_kernel_call_per_item": {
+      "verdict": "REGRESSION",
+      "median_ratio": 92.46779661016949,
+      "p_value": 1.3828747345143574e-14,
+      "baseline_median": 295.0,
+      "candidate_median": 27278.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_msgsend_roundtrip": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.5321846655995983,
+      "p_value": 2.3367090023219876e-13,
+      "baseline_median": 31863.0,
+      "candidate_median": 48820.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_memcpy_extra": {
+      "verdict": "REGRESSION",
+      "median_ratio": 1.2268181818181818,
+      "p_value": 1.4030469006430902e-14,
+      "baseline_median": 2200.0,
+      "candidate_median": 2699.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_log_formatting": {
+      "verdict": "REGRESSION",
+      "median_ratio": 274.2719298245614,
+      "p_value": 1.3799455366395324e-14,
+      "baseline_median": 114.0,
+      "candidate_median": 31267.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_prio_inversion_sem": {
+      "verdict": "REGRESSION",
+      "median_ratio": 15.982680036463082,
+      "p_value": 1.4340738477750817e-14,
+      "baseline_median": 25231.0,
+      "candidate_median": 403259.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_prio_inversion_noinherit": {
+      "verdict": "REGRESSION",
+      "median_ratio": 15.961268860639183,
+      "p_value": 1.4335683681968943e-14,
+      "baseline_median": 25251.0,
+      "candidate_median": 403038.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "reg_tail_spike": {
+      "verdict": "PAR",
+      "median_ratio": 1.0001296568415594,
+      "p_value": 0.19880158384299204,
+      "baseline_median": 161966.0,
+      "candidate_median": 161987.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_identical_cpu": {
+      "verdict": "PAR",
+      "median_ratio": 0.9999012144449178,
+      "p_value": 0.5066532602158393,
+      "baseline_median": 161967.0,
+      "candidate_median": 161951.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_identical_memcpy": {
+      "verdict": "PAR",
+      "median_ratio": 0.9991919191919192,
+      "p_value": 0.5897521040854186,
+      "baseline_median": 2475.0,
+      "candidate_median": 2473.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_identical_ipc": {
+      "verdict": "PAR",
+      "median_ratio": 0.9999176565041069,
+      "p_value": 0.9271591200674761,
+      "baseline_median": 48577.0,
+      "candidate_median": 48573.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_identical_mutex": {
+      "verdict": "PAR",
+      "median_ratio": 0.999597423510467,
+      "p_value": 0.543740714459807,
+      "baseline_median": 4968.0,
+      "candidate_median": 4966.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_identical_noisy": {
+      "verdict": "PAR",
+      "median_ratio": 0.9249947432151221,
+      "p_value": 0.8511597790430958,
+      "baseline_median": 275834.0,
+      "candidate_median": 255145.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_code_layout": {
+      "verdict": "PAR",
+      "median_ratio": 0.9900437285371939,
+      "p_value": 0.3334253527237724,
+      "baseline_median": 161908.0,
+      "candidate_median": 160296.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_prio_inheritance_both": {
+      "verdict": "PAR",
+      "median_ratio": 0.999598199935712,
+      "p_value": 0.6895799024121422,
+      "baseline_median": 24888.0,
+      "candidate_median": 24878.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_refactor_equivalent": {
+      "verdict": "PAR",
+      "median_ratio": 1.000426289061052,
+      "p_value": 0.7617811548313629,
+      "baseline_median": 161862.0,
+      "candidate_median": 161931.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "ctl_below_threshold_5pct": {
+      "verdict": "PAR",
+      "median_ratio": 1.0499441223504424,
+      "p_value": 1.61069921995431e-06,
+      "baseline_median": 161961.0,
+      "candidate_median": 170050.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "faster_cpu_half": {
+      "verdict": "FASTER",
+      "median_ratio": 0.5000802756542466,
+      "p_value": 1.4315481135728642e-14,
+      "baseline_median": 161942.0,
+      "candidate_median": 80984.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    },
+    "faster_remove_malloc": {
+      "verdict": "FASTER",
+      "median_ratio": 0.014586160108548168,
+      "p_value": 1.1904136059336437e-14,
+      "baseline_median": 11792.0,
+      "candidate_median": 172.0,
+      "n_baseline": 40,
+      "n_candidate": 40
+    }
+  },
+  "labels": [
+    {
+      "name": "reg_cpu_25pct",
+      "expected_regression": true,
+      "category": "cpu",
+      "rationale": "Candidate runs the baseline's arithmetic loop for 1.25x the iterations; median should rise ~25%, above the 10% threshold."
+    },
+    {
+      "name": "reg_cpu_50pct",
+      "expected_regression": true,
+      "category": "cpu",
+      "rationale": "Candidate runs the loop for 1.5x the iterations."
+    },
+    {
+      "name": "reg_cpu_2x",
+      "expected_regression": true,
+      "category": "cpu",
+      "rationale": "Candidate does the baseline's work twice."
+    },
+    {
+      "name": "reg_malloc_in_loop",
+      "expected_regression": true,
+      "category": "allocation",
+      "rationale": "Candidate calls malloc/free of a 256-byte buffer per item where the baseline reuses one buffer."
+    },
+    {
+      "name": "reg_kernel_call_per_item",
+      "expected_regression": true,
+      "category": "kernel_call",
+      "rationale": "Candidate makes one kernel call per item (sched_yield with no other ready thread at its priority)."
+    },
+    {
+      "name": "reg_msgsend_roundtrip",
+      "expected_regression": true,
+      "category": "ipc",
+      "rationale": "Candidate adds a MsgSend/MsgReceive/MsgReply round trip to a server thread per item batch."
+    },
+    {
+      "name": "reg_memcpy_extra",
+      "expected_regression": true,
+      "category": "memory",
+      "rationale": "Candidate copies its 16 KiB input buffer before processing it."
+    },
+    {
+      "name": "reg_log_formatting",
+      "expected_regression": true,
+      "category": "cpu",
+      "rationale": "Candidate formats a log line with snprintf into a buffer per item (no I/O)."
+    },
+    {
+      "name": "reg_prio_inversion_sem",
+      "expected_regression": true,
+      "category": "priority_inversion",
+      "rationale": "Candidate guards shared state with a sem_t instead of a pthread_mutex; with a low-priority holder and a medium-priority CPU hog on the same CPU, the high-priority thread waits for the hog because semaphores have no priority inheritance."
+    },
+    {
+      "name": "reg_prio_inversion_noinherit",
+      "expected_regression": true,
+      "category": "priority_inversion",
+      "rationale": "Candidate's mutex uses PTHREAD_PRIO_NONE instead of the default PTHREAD_PRIO_INHERIT; same scenario as reg_prio_inversion_sem."
+    },
+    {
+      "name": "reg_tail_spike",
+      "expected_regression": true,
+      "category": "tail_latency",
+      "rationale": "Candidate is identical except every 10th call takes ~3x as long. A real regression, but the pre-registered median rule is expected to miss it; included to measure that known limitation honestly."
+    },
+    {
+      "name": "ctl_identical_cpu",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Baseline and candidate are the same function (A/A)."
+    },
+    {
+      "name": "ctl_identical_memcpy",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same function, memory-bound workload (A/A)."
+    },
+    {
+      "name": "ctl_identical_ipc",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same function, MsgSend round-trip workload (A/A)."
+    },
+    {
+      "name": "ctl_identical_mutex",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same function, uncontended mutex workload (A/A)."
+    },
+    {
+      "name": "ctl_identical_noisy",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Same function with a high-variance, data-dependent workload; both arms get the same input sequence (A/A)."
+    },
+    {
+      "name": "ctl_code_layout",
+      "expected_regression": false,
+      "category": "identical",
+      "rationale": "Two textually identical functions at different addresses; measures code-placement noise."
+    },
+    {
+      "name": "ctl_prio_inheritance_both",
+      "expected_regression": false,
+      "category": "priority_inversion_control",
+      "rationale": "Both arms use the default priority-inheritance mutex under the inversion scenario; no change."
+    },
+    {
+      "name": "ctl_refactor_equivalent",
+      "expected_regression": false,
+      "category": "equivalent_refactor",
+      "rationale": "Candidate is a behaviour- and cost-equivalent rewrite (for loop to while loop, same operations)."
+    },
+    {
+      "name": "ctl_below_threshold_5pct",
+      "expected_regression": false,
+      "category": "below_threshold",
+      "rationale": "Candidate does 1.05x the work: a real slowdown below the pre-registered 10% threshold, so by the decision rule it must not be flagged."
+    },
+    {
+      "name": "faster_cpu_half",
+      "expected_regression": false,
+      "category": "faster",
+      "rationale": "Candidate does half the work; an optimisation must not be flagged as a regression."
+    },
+    {
+      "name": "faster_remove_malloc",
+      "expected_regression": false,
+      "category": "faster",
+      "rationale": "Baseline mallocs per item; candidate uses a stack buffer."
+    }
+  ]
+}

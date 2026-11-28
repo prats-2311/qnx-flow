@@ -1,0 +1,24 @@
+c[?7l[2J[0mSeaBIOS (version 1.15.0-1)
+
+
+iPXE (https://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+3FF8B240+3FECB240 CA00
+Press Ctrl-B to configure iPXE (PCI 00:03.0)...
+                                                                               
+
+
+Booting from ROM..
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+overriding mask for controller 2, vector_base 0
+>>> [QNX-FLOW] STARTING TEST SUITE <<<
+
+[QNX-FLOW-REPORT-START]
+[QNX-FLOW-AB-SAMPLES] name="steer_fix_mutex_restored" arm=A cycles=11500,12088,11674,11546,12142,11534,11458,12242,11498,12112,11758,11470,11614,11694,11514,12116,12030,11492,11610,11600,11524,12108,11542,11582,12126,11534,11462,11472,11464,12264,11656,11744,12174,11606,11532,12088,11580,12356,12122,11580
+[QNX-FLOW-AB-SAMPLES] name="steer_fix_mutex_restored" arm=B cycles=11470,12386,11484,11476,12014,11732,11540,12142,11434,11492,12102,11516,12070,12076,11496,11584,11610,11502,12128,12118,11460,12074,11470,11466,12030,11616,12056,12164,11426,16188,11538,11562,12104,11700,12116,11690,11546,11568,11582,11616
+[QNX-FLOW-AGENT] measure_policy=FIFO measure_prio=60 reporter_prio=10 runmask=0x1
+[QNX-FLOW-AGENT] resmgr=/dev/qnxflow resmgr_read_ok=1
+[QNX-FLOW-AGENT] msgsend_batches=1 cps=2799981786
+[QNX-FLOW-AGENT] sysname=QNX release=8.0.0 machine=x86pc
+[QNX-FLOW-SUMMARY] total=0 passed=0 failed=0
+[QNX-FLOW-REPORT-END]
+>>> [QNX-FLOW] TEST SUITE COMPLETE <<<
