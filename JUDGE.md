@@ -136,6 +136,21 @@ Generated from `eval/v2/results.json` by [`eval/table.py`](eval/table.py):
 | `v2_ctl_tail_both` | `tail_control` | PAR / FASTER | 1.00x | 9.65e-01 | 1.07x | PAR | **PAR** | TN |
 | `v2_faster_cpu_15pct` | `faster` | PAR / FASTER | 0.85x | 3.87e-53 | 0.86x | PAR | **FASTER** | TN |
 
+### KVM Nested Virtualisation Runs (`eval/kvm/run1/`, `eval/kvm/run2/`)
+
+Both KVM runs (`QEMU KVM (nested virtualisation)`) were executed on a GCP `n2-standard-4` VM with nested virtualisation at commit `fbad88c` and scored by [`docs/kvm_table.py`](docs/kvm_table.py):
+
+| Run | Eval | TP | TN | FP | FN | `v2_mem_8pct` Median Ratio |
+|---|---|---:|---:|---:|---:|---:|
+| `run1` | v1 | 10 | 11 | 0 | 1 | — |
+| `run1` | v2 | 8 | 8 | 1 | 1 | 1.102 |
+| `run2` | v1 | 10 | 11 | 0 | 1 | — |
+| `run2` | v2 | 8 | 9 | 0 | 1 | 1.089 |
+
+- **Separate reporting & same rules:** Per [`eval/v2/PREREGISTRATION.md`](eval/v2/PREREGISTRATION.md), TCG and KVM results are reported separately and never merged; both KVM runs used the exact same pre-registered labels and decision rules (`eval/run_eval.py --prereg` SHA-256 verification).
+- **Both runs published:** Run 1 executed from a `git archive` copy of `fbad88c` (so its sidecar records `git_commit: "unknown"`), while run 2 executed from a clone and records `fbad88c`.
+- **`v2_mem_8pct` false alarm in run 1:** `v2_mem_8pct` copies 8% more bytes and is labelled below threshold. On hardware virtualisation, caches make 8% more copied bytes cost roughly 9–10% more time (`1.102` in run 1 and `1.089` in run 2, vs `1.078` under TCG), so the case sits on the 10% (`1.100`) threshold and counted honestly as `fp=1` in run 1.
+
 ---
 
 ## 6. Why this is not just a benchmark diff
