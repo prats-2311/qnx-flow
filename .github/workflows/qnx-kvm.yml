@@ -4,6 +4,9 @@
 # Expected archives inside ghcr.io/<owner>/qnx-sdp800:<tag>:
 #   - sdp800.tar.gz   (unpacked into qnx/sdp800)
 #   - dot-qnx.tar.gz  (unpacked into qnx/dot-qnx)
+# Build each archive from inside its folder:
+#   tar -czf sdp800.tar.gz -C qnx/sdp800 .
+#   tar -czf dot-qnx.tar.gz -C qnx/dot-qnx .
 
 name: QNX KVM Regression Gate
 
@@ -45,10 +48,12 @@ jobs:
       - name: Pull and unpack QNX SDP 8.0 and build qnx-dev Docker image
         env:
           ORAS_PASSWORD: ${{ secrets.QNX_PACKAGE_TOKEN }}
+          SDP_TAG: ${{ inputs.sdp_tag }}
         run: |
-          printf '%s\n' "$ORAS_PASSWORD" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if [[ ! "$SDP_TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then echo "ERROR: sdp_tag must match [A-Za-z0-9._-]+" >&2; exit 1; fi
+          printf '%s\n' "$ORAS_PASSWORD" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           mkdir -p /tmp/qnx-pkg qnx/sdp800 qnx/dot-qnx
-          oras pull ghcr.io/${{ github.repository_owner }}/qnx-sdp800:${{ inputs.sdp_tag }} -o /tmp/qnx-pkg
+          oras pull ghcr.io/"$GITHUB_REPOSITORY_OWNER"/qnx-sdp800:"$SDP_TAG" -o /tmp/qnx-pkg
           tar -xzf /tmp/qnx-pkg/sdp800.tar.gz -C qnx/sdp800
           tar -xzf /tmp/qnx-pkg/dot-qnx.tar.gz -C qnx/dot-qnx
           rm -rf /tmp/qnx-pkg
