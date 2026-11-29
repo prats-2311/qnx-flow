@@ -1,0 +1,3 @@
+# Build context: only the Dockerfile. The SDP and licence are mounted at run time.
+*
+!Dockerfile
