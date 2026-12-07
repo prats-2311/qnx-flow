@@ -1,5 +1,5 @@
 name: 'QNX Flow - Automated QNX 8.0 CI Runner'
-description: 'Build, boot headless QEMU, and assert real-time latency budgets on QNX Neutrino RTOS 8.0'
+description: 'Same-boot A/B timing regression gate for QNX 8.0 in headless QEMU (exit 1 blocks the merge)'
 author: 'Prateek Srivastava'
 
 inputs:
