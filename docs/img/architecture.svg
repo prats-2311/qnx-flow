@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="Helvetica, Arial, sans-serif">
+  <title>qnx-flow architecture</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c9d1d9"/>
+    </marker>
+  </defs>
+  <rect width="1280" height="720" fill="#0d1117"/>
+
+  <text x="640" y="52" text-anchor="middle" font-size="34" font-weight="700" fill="#f0f6fc">qnx-flow: one command, one boot, one exit code</text>
+  <text x="640" y="86" text-anchor="middle" font-size="19" fill="#8b949e">The guest measures and prints raw cycles. The host decides.</text>
+
+  <!-- Host build -->
+  <rect x="40" y="130" width="330" height="420" rx="14" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+  <text x="205" y="166" text-anchor="middle" font-size="22" font-weight="700" fill="#79c0ff">Host: build</text>
+  <rect x="70" y="190" width="270" height="70" rx="10" fill="#21262d"/>
+  <text x="205" y="222" text-anchor="middle" font-size="20" fill="#f0f6fc" font-family="Menlo, monospace">./qnx-flow ab</text>
+  <text x="205" y="246" text-anchor="middle" font-size="16" fill="#8b949e">old + new code, one suite file</text>
+  <rect x="70" y="290" width="270" height="70" rx="10" fill="#21262d"/>
+  <text x="205" y="322" text-anchor="middle" font-size="20" fill="#f0f6fc">qcc (QNX SDP 8.0)</text>
+  <text x="205" y="346" text-anchor="middle" font-size="16" fill="#8b949e">cross-compile, in Docker</text>
+  <rect x="70" y="390" width="270" height="70" rx="10" fill="#21262d"/>
+  <text x="205" y="422" text-anchor="middle" font-size="20" fill="#f0f6fc">mkqnximage</text>
+  <text x="205" y="446" text-anchor="middle" font-size="16" fill="#8b949e">bootable QNX image</text>
+  <text x="205" y="510" text-anchor="middle" font-size="16" fill="#8b949e">QEMU: x86_64 · aarch64le</text>
+  <text x="205" y="532" text-anchor="middle" font-size="16" fill="#8b949e">TCG (emulated) or KVM</text>
+  <line x1="205" y1="260" x2="205" y2="288" stroke="#c9d1d9" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="205" y1="360" x2="205" y2="388" stroke="#c9d1d9" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Guest -->
+  <rect x="440" y="130" width="400" height="420" rx="14" fill="#161b22" stroke="#3fb950" stroke-width="2"/>
+  <text x="640" y="166" text-anchor="middle" font-size="22" font-weight="700" fill="#3fb950">Guest: QNX 8.0 (one boot)</text>
+  <rect x="470" y="190" width="340" height="110" rx="10" fill="#21262d"/>
+  <text x="640" y="220" text-anchor="middle" font-size="19" font-weight="700" fill="#f0f6fc">Measurement thread</text>
+  <text x="640" y="246" text-anchor="middle" font-size="16" fill="#c9d1d9">SCHED_FIFO 60 · pinned to CPU 0</text>
+  <text x="640" y="268" text-anchor="middle" font-size="16" fill="#c9d1d9">A and B interleaved, in pairs</text>
+  <text x="640" y="290" text-anchor="middle" font-size="16" fill="#c9d1d9">timed with ClockCycles()</text>
+  <rect x="470" y="330" width="340" height="80" rx="10" fill="#21262d"/>
+  <text x="640" y="362" text-anchor="middle" font-size="19" font-weight="700" fill="#f0f6fc">Reporter thread (prio 10)</text>
+  <text x="640" y="388" text-anchor="middle" font-size="16" fill="#c9d1d9">prints samples to serial</text>
+  <line x1="640" y1="300" x2="640" y2="328" stroke="#c9d1d9" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="652" y="320" font-size="15" fill="#3fb950" font-family="Menlo, monospace">MsgSend</text>
+  <rect x="470" y="440" width="340" height="80" rx="10" fill="#21262d"/>
+  <text x="640" y="472" text-anchor="middle" font-size="19" font-weight="700" fill="#f0f6fc">/dev/qnxflow</text>
+  <text x="640" y="498" text-anchor="middle" font-size="16" fill="#c9d1d9">resource manager: live progress</text>
+
+  <!-- Host decide -->
+  <rect x="910" y="130" width="330" height="420" rx="14" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+  <text x="1075" y="166" text-anchor="middle" font-size="22" font-weight="700" fill="#79c0ff">Host: decide</text>
+  <rect x="940" y="190" width="270" height="90" rx="10" fill="#21262d"/>
+  <text x="1075" y="220" text-anchor="middle" font-size="19" font-weight="700" fill="#f0f6fc">Agent check</text>
+  <text x="1075" y="246" text-anchor="middle" font-size="15" fill="#c9d1d9">FIFO 60 · CPU 0 · MsgSend</text>
+  <text x="1075" y="268" text-anchor="middle" font-size="15" fill="#c9d1d9">/dev/qnxflow · QNX 8.0.0, or fail</text>
+  <rect x="940" y="300" width="270" height="110" rx="10" fill="#21262d"/>
+  <text x="1075" y="330" text-anchor="middle" font-size="19" font-weight="700" fill="#f0f6fc">Statistics</text>
+  <text x="1075" y="356" text-anchor="middle" font-size="15" fill="#c9d1d9">median: Mann-Whitney U</text>
+  <text x="1075" y="378" text-anchor="middle" font-size="15" fill="#c9d1d9">over 10% at p &lt; 0.01</text>
+  <text x="1075" y="400" text-anchor="middle" font-size="15" fill="#c9d1d9">optional p95 tail rule</text>
+  <rect x="940" y="430" width="270" height="90" rx="10" fill="#21262d"/>
+  <text x="1075" y="462" text-anchor="middle" font-size="19" font-weight="700" fill="#f0f6fc">Report</text>
+  <text x="1075" y="488" text-anchor="middle" font-size="15" fill="#c9d1d9">terminal table · JSON · MCP tool</text>
+  <text x="1075" y="508" text-anchor="middle" font-size="15" fill="#c9d1d9">same verdict everywhere</text>
+  <line x1="1075" y1="280" x2="1075" y2="298" stroke="#c9d1d9" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="1075" y1="410" x2="1075" y2="428" stroke="#c9d1d9" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- cross arrows -->
+  <line x1="370" y1="245" x2="438" y2="245" stroke="#c9d1d9" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="404" y="233" text-anchor="middle" font-size="14" fill="#8b949e">boot</text>
+  <line x1="840" y1="370" x2="908" y2="370" stroke="#c9d1d9" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="874" y="358" text-anchor="middle" font-size="14" fill="#8b949e">serial</text>
+
+  <!-- exit code -->
+  <rect x="360" y="590" width="560" height="90" rx="14" fill="#161b22" stroke="#f85149" stroke-width="2"/>
+  <text x="640" y="628" text-anchor="middle" font-size="24" font-weight="700" fill="#f0f6fc" font-family="Menlo, monospace">exit 0 = merge · exit 1 = blocked</text>
+  <text x="640" y="660" text-anchor="middle" font-size="17" fill="#8b949e">blocked on a regression, or if any QNX check fails</text>
+  <path d="M1075,550 L1075,635 L922,635" fill="none" stroke="#c9d1d9" stroke-width="2.5" marker-end="url(#arr)"/>
+</svg>

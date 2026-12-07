@@ -34,6 +34,8 @@
 
 ## Architecture Overview
 
+![qnx-flow architecture](docs/img/architecture.svg)
+
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        Developer / Self-Hosted CI                      │
