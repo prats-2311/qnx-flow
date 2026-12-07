@@ -29,7 +29,7 @@ Assuming Docker (`qnx-dev` built from [`qnx/Dockerfile`](qnx/Dockerfile)) and a 
 # 1. Cross-compile, build IFS, boot QNX 8.0 in headless QEMU, and export JUnit XML:
 ./qnx-flow test --junit reports/junit.xml
 
-# 2. Run the QNX microkernel IPC benchmark (MsgSend/MsgReply/MsgSendPulse):
+# 2. Run the QNX microkernel IPC benchmark (MsgSend/MsgReply/MsgSendPulse — results are for local use; bench results are not published here):
 ./qnx-flow bench
 
 # 3. Run the same-boot interleaved A/B smoke suite (1 PAR, 1 REGRESSION):

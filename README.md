@@ -90,6 +90,7 @@ Measure `MsgSend` -> `MsgReceive` -> `MsgReply` and `MsgSendPulse` latencies ins
 ```bash
 ./qnx-flow bench
 ```
+`qnx-flow bench` measures QNX's own IPC; its results are for local use and are not published in this repository (section 4.6(i) of the QNX non-commercial licence).
 
 ### 5. Same-Boot Interleaved A/B Comparison (`qnx-flow ab`) & Steer-by-Wire Demo
 Compare a baseline function and a candidate function in **one QNX boot** using the in-guest agent ([`include/qnx_flow_agent.h`](include/qnx_flow_agent.h)):
