@@ -43,3 +43,8 @@ ports/
 
 # Agent briefs (private)
 .agent/
+
+# Local agent tooling and env files
+skills/
+.env
+.env.*
