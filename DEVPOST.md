@@ -15,7 +15,7 @@ Catch the refactor that makes your real-time thread wait, before it merges.
 
 ### Bonus Category
 **Best Codelab / Tutorial**
-*Codelab URL:* `https://github.com/<your-username>/qnx-flow/blob/main/codelab/README.md`
+*Codelab URL:* `https://github.com/prats-2311/qnx-flow/blob/main/codelab/README.md`
 
 ---
 
@@ -99,7 +99,7 @@ Toolchain: QNX SDP 8.0 (qcc GCC 12.2.0)
 
 Quick Start:
 1. Clone the repository:
-   git clone https://github.com/<your-username>/qnx-flow.git && cd qnx-flow
+   git clone https://github.com/prats-2311/qnx-flow.git && cd qnx-flow
 
 2. Provide a licensed local QNX SDP 8.0 installation at qnx/sdp800 (and qnx/dot-qnx),
    and build the Docker image from qnx/Dockerfile (or source qnxsdp-env.sh natively on Linux).
