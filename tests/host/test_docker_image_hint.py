@@ -57,6 +57,12 @@ class DockerFailureHintTests(unittest.TestCase):
         self.assertNotIn("linux/arm64", hint)
         self.assertIn("docker build --platform linux/amd64 -t qnx-dev qnx/", hint)
 
+    def test_each_marker_alone_triggers(self):
+        for err in ("Unable to find image 'qnx-dev:latest' locally",
+                    "docker: Error response from daemon: pull access denied for qnx-dev",
+                    "image with reference qnx-dev was found but does not match the specified platform"):
+            self.assertIsNotNone(compiler.docker_failure_hint(err, "qnx-dev", run=fake_run("arm64")), err)
+
     def test_platform_mismatch_message_and_custom_image(self):
         err = "docker: image with reference my-img was found but does not match the specified platform\n"
         hint = compiler.docker_failure_hint(err, "my-img", run=fake_run("arm64"))
