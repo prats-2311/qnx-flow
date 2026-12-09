@@ -23,6 +23,13 @@ def validate_accel(accel: str) -> str:
     return accel
 
 
+def validate_rule_value(name: str, value) -> float:
+    """threshold and alpha must be numbers strictly between 0 and 1 (true/false are rejected as 1/0)."""
+    if not isinstance(value, (int, float)) or not 0 < value < 1:
+        raise ValueError(f"{name} must be a number between 0 and 1 (exclusive), got {value!r}")
+    return float(value)
+
+
 @dataclass
 class QnxConfig:
     project_name: str = "qnx-project"
@@ -33,6 +40,8 @@ class QnxConfig:
     cflags: List[str] = field(default_factory=lambda: ["-O2", "-Wall", "-Iinclude"])
     tests: List[str] = field(default_factory=lambda: ["tests/example_suite.c"])
     accel: str = "tcg"  # tcg or kvm
+    threshold: float = 0.10  # ab median rule: block when B is more than this fraction slower...
+    alpha: float = 0.01  # ...and the Mann-Whitney p-value is below alpha
 
 
 def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxConfig:
@@ -57,6 +66,10 @@ def load_config(workspace_dir: str, config_file: Optional[str] = None) -> QnxCon
                 cfg.tests = list(data["tests"])
             if "accel" in data:
                 cfg.accel = validate_accel(data["accel"])
+            if "threshold" in data:
+                cfg.threshold = validate_rule_value("threshold", data["threshold"])
+            if "alpha" in data:
+                cfg.alpha = validate_rule_value("alpha", data["alpha"])
     validate_target_arch(cfg.target_arch)
     validate_accel(cfg.accel)
     return cfg

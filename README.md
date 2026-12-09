@@ -81,6 +81,12 @@
 ```
 This generates `qnx-flow.json`, `.vscode/tasks.json`, and ensures `tests/` and `include/` exist.
 
+`qnx-flow.json` can also set the `ab` decision rule (defaults shown; both must be between 0 and 1). `ab --json`, the MCP tool and the terminal report use it, and the JSON records it under `decision_rule`:
+```json
+{ "threshold": 0.10, "alpha": 0.01 }
+```
+For example, `"threshold": 0.05` blocks a merge when the new code is more than 5% slower; a smaller `"alpha"` asks for stronger evidence. The committed logs and pre-registered evals use the defaults.
+
 ### 3. Running Tests in Headless QEMU
 ```bash
 ./qnx-flow test --junit reports/junit.xml

@@ -210,9 +210,14 @@ def cmd_bench(args, workspace: str):
 V2_TAIL_RULE = {"q": 0.95, "threshold": 0.25, "alpha": 0.01, "min_n": 100}
 
 
-def build_ab_payload(report, tail=None, require_os=False):
+DEFAULT_THRESHOLD = 0.10
+DEFAULT_ALPHA = 0.01
+MEDIAN_MIN_N = 10
+
+
+def build_ab_payload(report, tail=None, require_os=False, threshold=DEFAULT_THRESHOLD, alpha=DEFAULT_ALPHA):
     ab_samples = report.get("ab_samples", {})
-    verdicts = verdicts_from_samples(ab_samples, tail=tail)
+    verdicts = verdicts_from_samples(ab_samples, threshold=threshold, alpha=alpha, min_n=MEDIAN_MIN_N, tail=tail)
     failures = agent_failures(report, expected_cases=len(ab_samples), require_os=require_os)
     ok = ab_passed(report, report.get("exit_code", 1), verdicts) and len(failures) == 0
     exit_code = 0 if ok else 1
@@ -222,6 +227,7 @@ def build_ab_payload(report, tail=None, require_os=False):
         "agent": report.get("agent", {}),
         "agent_failures": failures,
         "exit_code": exit_code,
+        "decision_rule": {"threshold": threshold, "alpha": alpha, "min_n": MEDIAN_MIN_N},
     }
 
 
@@ -266,7 +272,7 @@ def run_ab_pipeline(workspace: str, suite_src: str, cfg: QnxConfig, quiet: bool 
                 print("[qnx-flow] Step 3/3: Booting headless QEMU & running same-boot A/B suite...")
             report = execute_qemu_test(workspace, target_dir, cfg, native=use_native)
 
-    payload = build_ab_payload(report, tail=tail, require_os=True)
+    payload = build_ab_payload(report, tail=tail, require_os=True, threshold=cfg.threshold, alpha=cfg.alpha)
     return payload, report
 
 
@@ -331,6 +337,9 @@ def _print_ab_report(payload, report):
 
     print("-" * width)
     print(" PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster")
+    rule = payload.get("decision_rule") or {}
+    if (rule.get("threshold", DEFAULT_THRESHOLD), rule.get("alpha", DEFAULT_ALPHA)) != (DEFAULT_THRESHOLD, DEFAULT_ALPHA):
+        print(f" DECISION RULE: REGRESSION if B is over {rule['threshold'] * 100:g}% slower at p < {rule['alpha']:g} (qnx-flow.json)")
     if failures:
         print(" AGENT CHECK: FAILED")
         for f in failures:
