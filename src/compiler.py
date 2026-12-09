@@ -53,6 +53,32 @@ def build_compile_argv(
     ]
 
 
+_IMAGE_NOT_FOUND_MARKERS = (
+    "Unable to find image",
+    "pull access denied",
+    "does not match the specified platform",
+)
+
+
+def docker_failure_hint(stderr: str, image: str, run=None) -> Optional[str]:
+    """Explain a Docker failure caused by a missing or wrong-platform image; None for any other failure."""
+    if not any(marker in (stderr or "") for marker in _IMAGE_NOT_FOUND_MARKERS):
+        return None
+    run = run or subprocess.run
+    fix = f"docker build --platform linux/amd64 -t {image} qnx/"
+    res = run(
+        ["docker", "image", "inspect", image, "--format", "{{.Os}}/{{.Architecture}}"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    platform = res.stdout.strip() if res.returncode == 0 else ""
+    if platform and not platform.endswith("/amd64"):
+        return (f"[qnx-flow] Docker image '{image}' is {platform}, but qnx-flow runs it as linux/amd64. "
+                f"Rebuild it: {fix}")
+    return f"[qnx-flow] Docker image '{image}' is not built for linux/amd64. Build it: {fix}"
+
+
 def compile_test(
     workspace_dir: str,
     source_file: str,
@@ -79,5 +105,9 @@ def compile_test(
     if res.returncode != 0:
         print(f"\n[qnx-flow] Cross-compilation failed for {source_file}:", file=sys.stderr)
         print(res.stderr, file=sys.stderr)
+        if not use_native:
+            hint = docker_failure_hint(res.stderr, config.docker_image)
+            if hint:
+                print(hint, file=sys.stderr)
         return False
     return True
