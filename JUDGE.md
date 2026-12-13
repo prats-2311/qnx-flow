@@ -163,13 +163,14 @@ Prior art in statistical benchmark comparison and CI gating:
 
 qnx-flow adopts these methods.
 
-What is new here:
+What is new here. A timing number means nothing unless the OS proves how it ran:
 - Both versions run inside **one QNX boot**, on a measurement thread whose `SCHED_FIFO` priority `60` and CPU 0 pin (`runmask=0x1`) are **read back from the kernel and checked by the host**, and the run fails otherwise;
 - It gates on an **RTOS-specific regression** (lost priority inheritance) that functional tests cannot see;
 - **Pre-registered labels** (`eval/labels.jsonl`, `eval/v2/labels.jsonl`) with a published false-alarm bound and pre-predicted misses (`reg_tail_spike` in v1, `v2_tail_2pct_3x` in v2).
 - [`qnx-ports/build-files`](https://github.com/qnx-ports/build-files): Docker SDP environment and GitHub Actions for building QNX ports. **Difference:** `qnx-flow` runs tests **on the QNX kernel** and gates on timing regressions.
 
 **Why not a fixed budget?**
+A fixed limit asks "is it under X?". `qnx-flow` asks "is it slower than before?".
 A fixed budget has to sit above normal run-to-run variation, so a slowdown smaller than that headroom passes while noisy unchanged code can still break it; comparing against the old code in the same boot makes the threshold relative (10%). To illustrate on the committed 18-case v2 dataset, [`docs/budget_compare.py`](docs/budget_compare.py) scores a **fixed budget** set to the **slowest baseline** (arm A) sample of each case in each run (the tightest limit the unchanged code itself never breaks), flagging arm B whenever its nearest-rank `p99` (`sorted(B)[min(n-1, floor(0.99*n))]`) exceeds that limit:
 
 | Run | Method | TP | TN | FP | FN |

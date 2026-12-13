@@ -1,7 +1,7 @@
 # qnx-flow
 
 > **Catch the refactor that makes your real-time thread wait, before it merges.**
-> Unified Inner-Loop Developer CLI & Headless QEMU Runner for QNX Neutrino RTOS 8.0
+> Same-boot A/B timing gate for QNX Neutrino RTOS 8.0: CLI, CI exit code and MCP tool
 
 Unit tests answer *"is it correct?"*, not *"did it get slower?"*. qnx-flow answers the second question on the real QNX kernel, before merge.
 
@@ -11,7 +11,64 @@ Unit tests answer *"is it correct?"*, not *"did it get slower?"*. qnx-flow answe
 [![Microkernel](https://img.shields.io/badge/Architecture-Neutrino_Microkernel-green.svg)](https://blackberry.qnx.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-orange.svg)](LICENSE)
 
-> **See it without QNX:** Inspect the committed terminal reports in [`examples/reports/`](examples/reports/) ([`steer_by_wire.txt`](examples/reports/steer_by_wire.txt), [`fixed.txt`](examples/reports/fixed.txt)), re-render them from the raw serial logs ([`examples/logs/2026-11-27-tcg.log`](examples/logs/2026-11-27-tcg.log), [`examples/logs/fixed/2026-11-27-tcg.log`](examples/logs/fixed/2026-11-27-tcg.log)) with `python3 examples/render_log.py`, and run the host suite with `python3 -m unittest discover -s tests/host`.
+<img src="docs/images/story-replay.png" alt="The steering replay from a real QNX run: the same driver input turns both wheels to +30 degrees; A (old, mutex) has its road wheels at +30 and reads SYNCED after an 18 microsecond lock wait, while B (new, semaphore) still has its road wheels at 0 and reads LAG 30 degrees after a 236 microsecond lock wait; time slowed 2,000 times, QEMU emulated" width="100%">
+
+qnx-flow compiles the old and new versions of a function for QNX 8.0, boots QNX once in QEMU, and times both, interleaved, on a real-time thread. From inside QNX it proves the thread really ran at `SCHED_FIFO` priority 60 on CPU 0; then the host runs the statistics and returns one verdict, as a terminal table, a CI exit code, JSON, or an MCP tool result for AI coding agents. The steering controller above is the example; any QNX C/C++ function works the same way.
+
+- **Judges:** [`JUDGE.md`](JUDGE.md), with every claim mapped to the file, log or command that shows it.
+- **Step-by-step tutorial:** [`codelab/`](codelab/README.md), with a timed clean-clone run log.
+- **Built for:** the [QNX Global Hackathon](https://qnx.devpost.com/) (Developer Tooling & Host Tools).
+
+<img src="docs/images/result-numbers.png" alt="Headline results from committed runs, QEMU emulated: the steering thread's lock wait grew 12.96 times after a mutex to semaphore refactor (p = 1.41e-14) while 2 of 2 functional tests passed, so the gate returned REGRESSION and exit 1; pre-registered evals caught 10 of 11 (v1) and 8 of 9 (v2) seeded regressions with 0 false alarms; a fixed time limit caught 5 of 9 with 1 false alarm" width="100%">
+
+**Built with:** QNX SDP 8.0 (`qcc`, `mkqnximage`) · QNX Neutrino 8.0 (`SCHED_FIFO`, `ThreadCtl` runmask, `ClockCycles()`, MsgSend/MsgReceive/MsgReply, resource manager) · QEMU (TCG and KVM) · Docker · Python 3 standard library · Model Context Protocol (stdio)
+
+---
+
+## Try it in two minutes
+
+**Without QNX** (any machine with Python 3 and git; nothing to install):
+
+```bash
+git clone https://github.com/prats-2311/qnx-flow && cd qnx-flow
+open docs/replay/steer-replay-tcg.html                             # 1. the steering replay (xdg-open on Linux)
+python3 examples/render_log.py examples/logs/2026-11-27-tcg.log    # 2. the A/B report, re-rendered from the raw QNX serial log
+python3 -m unittest discover -s tests/host                         # 3. the host test suite
+```
+
+1. **The replay** plays the committed run's real lock waits, slowed 2,000×: B's road wheels lag every move. Press **R** to restart.
+2. **The report** shows `steer_ctl_same` at `PAR` and `steer_refactor_semaphore` at `12.96x` `REGRESSION`, `AGENT CHECK: OK` and `OVERALL EXIT CODE: 1`. Committed copies of both reports are in [`examples/reports/`](examples/reports/) ([`steer_by_wire.txt`](examples/reports/steer_by_wire.txt), and [`fixed.txt`](examples/reports/fixed.txt) for the mutex-restored run, rendered from [`examples/logs/fixed/2026-11-27-tcg.log`](examples/logs/fixed/2026-11-27-tcg.log)):
+
+<img src="docs/images/report-terminal.png" alt="The committed A/B report: steer_ctl_same 15.30 vs 15.34 microseconds, 1.00x, PAR; steer_refactor_semaphore 15.36 vs 199.17 microseconds, 12.96x, p 1.41e-14, REGRESSION; agent check OK with policy FIFO, priority 60, reporter 10, runmask 0x1, resource manager /dev/qnxflow, 2 batches; overall exit code 1" width="100%">
+
+3. **The host suite** checks the statistics, the parsers, the pre-registration hashes and every claim in these docs, with no QNX needed.
+
+**With a licensed QNX SDP 8.0** (setup in [Quick Start](#quick-start)), the same demo live, about 15 s per run:
+
+```bash
+docker build --platform linux/amd64 -t qnx-dev qnx/
+./qnx-flow test --suite examples/steer_by_wire_functional.c   # both lock versions PASS
+./qnx-flow ab --suite examples/steer_by_wire_ab.c             # REGRESSION, exit 1: merge blocked
+./qnx-flow ab --suite examples/steer_by_wire_fixed_ab.c       # mutex restored: PAR, exit 0
+```
+
+The ratio depends on the run and the accelerator (`12.96x` emulated above; `31.77x` and `33.99x` on KVM, see [Evaluation](#evaluation)); the verdict does not.
+
+---
+
+## How it uses QNX
+
+| QNX feature | Where | Why |
+|---|---|---|
+| `qcc` (SDP 8.0) cross-compiler | `src/compiler.py` | Builds the old and new code into one QNX binary, so both run in the same boot |
+| `mkqnximage` boot image | `src/image.py` | Packs the microkernel, startup and test binary into a bootable image that runs the suite and shuts down |
+| QNX 8.0 in QEMU (`-serial stdio -no-reboot`) | `src/runner.py` | A headless QNX boot on any Mac or Linux host, with no board needed |
+| `SCHED_FIFO` priority 60 + `ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET)` | `include/qnx_flow_agent.h:356-358`, `:402` | Puts the measuring thread on a real-time priority, pinned to CPU 0, then reads both back so the host can fail the run if QNX didn't apply them |
+| `ClockCycles()` + `SYSPAGE_ENTRY(qtime)->cycles_per_sec` | `include/qnx_flow_agent.h:317-340`, `:519` | Times each call in CPU cycles, alternating A-then-B and B-then-A each pair |
+| `ChannelCreate` / `ConnectAttach` / `MsgSend` / `MsgReceive` / `MsgReply` | `include/qnx_flow_agent.h:430`, `:274-296`, `:368-389` | Hands raw samples to a priority-10 reporter thread, so printing never disturbs the timing |
+| Resource manager (`resmgr_attach`, `/dev/qnxflow`) | `include/qnx_flow_agent.h:209` | Exposes live progress the QNX way; the host requires a successful read from it |
+| `uname()` | `include/qnx_flow_agent.h:522-524` | Records `QNX 8.0.0` from the kernel itself in every log |
+| Priority inheritance on `pthread_mutex_t` | `examples/steer_by_wire_ab.c`, `examples/steer/` | The example's subject: swapping the mutex for an ownerless `sem_t` loses inheritance, and only timing shows it |
 
 ---
 
@@ -266,6 +323,17 @@ Both KVM runs (`QEMU KVM (nested virtualisation)`) were executed on a GCP `n2-st
 | QEMU boot timeout or incomplete serial report | `INCOMPLETE: [QNX-FLOW-REPORT-END] was not received.` | `1` |
 | Agent check failed (scheduling policy, priority, CPU mask, `/dev/qnxflow`, IPC batches, or QNX OS identity) | `AGENT CHECK: FAILED` followed by each failing reason | `1` |
 | Microkernel trap / guest crash during test execution | `CRASH DETECTED:` with the reported signal or trap reason | `1` |
+
+---
+
+## Limits and honest notes
+
+- **Functions, not whole systems.** It compares two versions of a function under a scenario you set up with `QNX_AB_CASE_HOOKS`; it doesn't trace a full running system.
+- **Both versions live in one suite file.** There is no automatic "build the baseline from git" step yet.
+- **QEMU only.** Timings are emulated (TCG) or virtualised (KVM), labelled as such everywhere; compare A with B, not absolute times. Real target boards are not supported yet.
+- **Needs a licensed QNX SDP 8.0** plus Docker or native `qcc`. GitHub's hosted runners have neither, so the QNX job runs on your own runner; the shipped workflow in [`action.yml`](action.yml) is untested and runs `qnx-flow test`.
+- **A median rule misses rare slow calls.** Both pre-registered misses were of that kind and were predicted in writing; `--tail` adds a p95 rule for them.
+- **The steering example is a composite** with a simulated CAN load, not production code.
 
 ---
 

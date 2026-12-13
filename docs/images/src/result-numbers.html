@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>qnx-flow results</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#f0f6fc;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;padding:36px 44px;width:1600px}
+h1{font-size:30px;font-weight:800;letter-spacing:-.01em}
+.sub{color:#8b949e;font-size:17px;margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:28px}
+.tile{background:#161b22;border:1px solid #30363d;border-radius:14px;padding:26px 26px 22px}
+.big{font-size:58px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.red{color:#ff7b72}.green{color:#3fb950}.blue{color:#79c0ff}
+.label{font-size:19px;font-weight:600;margin-top:12px;line-height:1.35}
+.small{font-size:15px;color:#8b949e;margin-top:12px;line-height:1.45}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;color:#c9d1d9}
+.foot{color:#8b949e;font-size:14px;margin-top:22px}
+</style></head><body>
+<h1>qnx-flow: old vs new code, in one QNX 8.0 boot</h1>
+<div class="sub">All numbers from committed runs · QEMU (emulated) on an M4 Max</div>
+<div class="grid">
+  <div class="tile">
+    <div class="big red">12.96×</div>
+    <div class="label">longer lock wait for the steering thread after a mutex → semaphore refactor</div>
+    <div class="small">p = 1.41e-14 · functional tests: 2 of 2 PASS · gate: REGRESSION, exit 1 (merge blocked)</div>
+  </div>
+  <div class="tile">
+    <div class="big green">10 of 11 · 8 of 9</div>
+    <div class="label">seeded regressions caught (v1 · v2), with 0 false alarms</div>
+    <div class="small">Answer key committed before any run. Both misses were predicted in writing.</div>
+  </div>
+  <div class="tile">
+    <div class="big blue">8 of 9 vs 5 of 9</div>
+    <div class="label">qnx-flow vs a fixed time limit set at the old code's slowest run (v2)</div>
+    <div class="small">Fixed limit: 1 false alarm · qnx-flow: 0 · limit rule chosen after the runs, not pre-registered</div>
+  </div>
+</div>
+<div class="foot">Sources: <code>examples/reports/steer_by_wire.txt</code> · <code>examples/logs/functional/2026-11-27-tcg.log</code> · <code>eval/results.json</code> · <code>eval/v2/results.json</code> · <code>docs/budget_compare.py</code></div>
+</body></html>

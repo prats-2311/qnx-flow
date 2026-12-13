@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>qnx-flow A/B report</title>
+<style>
+body{margin:0;background:#0d1117;padding:28px;width:1544px}
+.win{background:#161b22;border:1px solid #30363d;border-radius:12px;overflow:hidden}
+.bar{height:34px;background:#21262d;display:flex;align-items:center;gap:8px;padding:0 14px;color:#8b949e;font:13px -apple-system,Helvetica,sans-serif}
+.dot{width:12px;height:12px;border-radius:50%;background:#484f58}
+pre{margin:0;padding:22px 26px;color:#e6edf3;font:17px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.r{color:#ff7b72;font-weight:700}.g{color:#3fb950}.cmd{color:#79c0ff}
+</style></head><body><div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp; committed report: examples/reports/steer_by_wire.txt (rendered from examples/logs/2026-11-27-tcg.log)</div>
+<pre>
+============================================================================================
+                     QNX-FLOW SAME-BOOT A/B REGRESSION REPORT
+============================================================================================
+ CASE                         | A (old) (µs)   | B (new) (µs)   | RATIO   | P-VALUE   | VERDICT
+--------------------------------------------------------------------------------------------
+ steer_ctl_same               | 15.30          | 15.34          | 1.00x   | 5.16e-01  | PAR
+ steer_refactor_semaphore     | 15.36          | 199.17         | 12.96x  | 1.41e-14  | <span class="r">REGRESSION</span>
+--------------------------------------------------------------------------------------------
+ PAR = no significant change · REGRESSION = B slower beyond the threshold · FASTER = B faster
+ <span class="g">AGENT CHECK: OK</span> (policy=FIFO prio=60 reporter=10 runmask=0x1 resmgr=/dev/qnxflow batches=2)
+ <span class="r">OVERALL EXIT CODE: 1</span>
+============================================================================================</pre></div></body></html>
