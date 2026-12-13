@@ -3,6 +3,8 @@
 > **Catch the refactor that makes your real-time thread wait, before it merges.**
 > Unified Inner-Loop Developer CLI & Headless QEMU Runner for QNX Neutrino RTOS 8.0
 
+Unit tests answer *"is it correct?"*, not *"did it get slower?"*. qnx-flow answers the second question on the real QNX kernel, before merge.
+
 > **Judging?** Start with [`JUDGE.md`](JUDGE.md): a 90-second path and the evidence for each criterion.
 
 [![QNX SDP 8.0](https://img.shields.io/badge/QNX_SDP-8.0-blue.svg)](https://qnx.software)

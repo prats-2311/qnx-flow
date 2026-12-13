@@ -22,6 +22,8 @@ Catch the refactor that makes your real-time thread wait, before it merges.
 ### Text Description
 
 #### Inspiration & The Real-Time Problem
+Unit tests answer "is it correct?", not "did it get slower?". On a real-time system, slower can mean a steering thread that waits about 13× longer for its lock (`12.96x`, QEMU (emulated), details below) while every functional test still passes. `qnx-flow` answers the second question before merge.
+
 QNX runs "the systems people bet their lives on, from medical devices and factory floors to trains, robots, and more than 275 million vehicles" ([qnx.devpost.com](https://qnx.devpost.com/)). In steer-by-wire and ADAS controllers, high-priority control threads share state with lower-priority diagnostics. That pattern is vulnerable to priority inversion: in July 1997, Mars Pathfinder reset repeatedly while running **VxWorks** (cited here as the bug class, not a QNX incident) until priority inheritance was enabled on a single mutex ([Glenn Reeves, JPL](https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html)). A default QNX `pthread_mutex_t` inherits priority (`PTHREAD_PRIO_INHERIT`), but a refactor that swaps it for an ownerless `sem_t` passes functional tests and only exposes the stall through timing on the real kernel. Any CI job that can run Docker with a licensed SDP can gate on `qnx-flow` with one command and one exit code (the shipped GitHub Actions workflow is untested).
 
 #### What It Does
