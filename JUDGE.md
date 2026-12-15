@@ -2,6 +2,8 @@
 
 Welcome, QNX Hackathon Judges. This document points directly to the files and commands needed to inspect and run `qnx-flow`.
 
+**Demo video (2:50):** https://youtu.be/AtsErFlF5T4
+
 ---
 
 ## QNX evidence in 30 seconds
