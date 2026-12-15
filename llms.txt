@@ -1,0 +1,45 @@
+# qnx-flow
+
+> Same-boot A/B timing gate for QNX Neutrino RTOS 8.0: it compiles the old and new version of a function with QNX SDP 8.0 qcc, boots QNX 8.0 once in QEMU, times both interleaved on a SCHED_FIFO 60 thread pinned to CPU 0, verifies from inside QNX how that thread ran, and returns one verdict as a terminal table, a CI exit code, JSON, or an MCP tool result for AI coding agents.
+
+Entry: QNX Global Hackathon, category Developer Tooling & Host Tools (plus Best Codelab / Tutorial). Licence: Apache-2.0. Demo video (2:50): https://youtu.be/AtsErFlF5T4 . Human judge guide: `JUDGE.md`. Every number below comes from a committed file in this repository. All timings are from QEMU (TCG emulated unless marked KVM), so compare A with B, not absolute times.
+
+## Verify in 60 seconds
+No QNX licence needed:
+1. `python3 examples/render_log.py examples/logs/2026-11-27-tcg.log` re-renders the A/B report from the raw QNX serial log: `steer_refactor_semaphore` REGRESSION 12.96x, agent check OK, exit code 1.
+2. `python3 -m unittest discover -s tests/host` runs the host test suite (Python 3 standard library only).
+3. Read `examples/logs/2026-11-27-tcg.log`: lines starting `[QNX-FLOW-AGENT]` are printed by QNX itself (policy, priority, runmask, resource manager, MsgSend batches, `uname` release 8.0.0).
+With a licensed QNX SDP 8.0 at `qnx/sdp800` and Docker (`docker build --platform linux/amd64 -t qnx-dev qnx/`):
+4. `./qnx-flow test --suite examples/steer_by_wire_functional.c` prints 2/2 PASS (exit 0).
+5. `./qnx-flow ab --suite examples/steer_by_wire_ab.c` prints REGRESSION (exit 1).
+6. `./qnx-flow ab --suite examples/steer_by_wire_fixed_ab.c` prints PAR (exit 0).
+
+## Claims and evidence
+- Claim: a mutex-to-semaphore refactor passes functional tests but makes the steering thread wait about 13 times longer for its lock. Evidence: 2 of 2 PASS in `examples/logs/functional/2026-11-27-tcg.log`; 12.96x (15.36 vs 199.17 microseconds, p = 1.41e-14) in `examples/reports/steer_by_wire.txt` and `examples/logs/2026-11-27-tcg.log`. KVM runs measured 33.99x and 31.77x: `eval/kvm/run1/`, `eval/kvm/run2/`.
+- Claim: restoring the mutex is PAR. Evidence: `examples/reports/fixed.txt`, suite `examples/steer_by_wire_fixed_ab.c`.
+- Claim: the timing conditions are verified by the kernel, not assumed. Evidence: SCHED_FIFO 60 and runmask read-back in `include/qnx_flow_agent.h:356-358` and `include/qnx_flow_agent.h:402`; the host fails the run when a check is missing (`build_ab_payload` in `src/cli.py:218`).
+- Claim: pre-registered evaluations caught 10 of 11 (v1) and 8 of 9 (v2) seeded regressions with 0 false alarms. Evidence: labels written before the runs in `eval/labels.jsonl`, `eval/v2/labels.jsonl`, `eval/PREREGISTRATION.md`; scores in `eval/results.json`, `eval/v2/results.json`; raw logs under `eval/logs/`.
+- Claim: a fixed time limit set at the slowest baseline sample caught 5 of 9 on TCG with 1 false alarm. Evidence: `docs/budget_compare.py` (this comparison rule was chosen after the runs, not pre-registered).
+- Claim: the same verdict reaches AI agents. Evidence: MCP server `src/mcp_server.py` (tool `qnx_ab_compare`, `isError: true` on a regression); identical JSON from `ab --json`.
+- Claim: every CLI command and flag is documented. Evidence: README section "Feature reference", enforced by `tests/host/test_feature_reference.py`.
+
+## Key files
+- `README.md`: overview, try-it steps, how it uses QNX (file:line table), feature reference, limits.
+- `JUDGE.md`: 90-second path and per-criterion evidence for human judges.
+- `codelab/README.md`: step-by-step tutorial; `codelab/RUNLOG.md` is a timed clean-clone run.
+- `src/cli.py`: CLI commands (`init`, `build`, `test`, `bench`, `ab`, `watch`, `mcp`) and the A/B pipeline (`run_ab_pipeline`).
+- `src/abstats.py`: median ratio and Mann-Whitney U; `src/abharness.py`: verdicts (REGRESSION, FASTER, PAR, INSUFFICIENT).
+- `src/compiler.py` (qcc), `src/image.py` (mkqnximage), `src/runner.py` (headless QEMU), `src/mcp_server.py` (MCP over stdio).
+- `include/qnx_flow_agent.h`: in-guest A/B harness (QNX_AB_CASE, QNX_AB_CASE_HOOKS, ClockCycles timing, MsgSend reporter, /dev/qnxflow resource manager). `include/qnx_test.h`: functional test and benchmark harness.
+- `examples/steer_by_wire_ab.c`, `examples/steer/`: the steering example (logger priority 10, CAN load priority 30, steering measured at FIFO 60).
+- `qnx-flow.json`: project config; `threshold` and `alpha` set the merge rule (defaults 0.10 and 0.01).
+- `action.yml`: GitHub Action wrapper (untested: needs a runner with a licensed SDP).
+- `DEVPOST.md`: the submission text.
+
+## Limits
+- Timings are QEMU (TCG emulated, or KVM nested virtualisation), not bare-metal hardware.
+- aarch64le runs under TCG only; KVM is x86_64-only.
+- The QNX SDP is licensed and not in the repository; reproducing the QNX steps needs your own SDP 8.0.
+- The shipped GitHub Actions workflow is untested; the host test workflow runs on GitHub.
+- v1's two priority-inversion eval cases overstate their ratio (they timed the whole step); v1 is published as run, with that note in `README.md`.
+- AI tools (Claude Code, Antigravity) were used; see "AI Disclosure" in `README.md`.

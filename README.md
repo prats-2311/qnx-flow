@@ -16,6 +16,7 @@ Unit tests answer *"is it correct?"*, not *"did it get slower?"*. qnx-flow answe
 qnx-flow compiles the old and new versions of a function for QNX 8.0, boots QNX once in QEMU, and times both, interleaved, on a real-time thread. From inside QNX it proves the thread really ran at `SCHED_FIFO` priority 60 on CPU 0; then the host runs the statistics and returns one verdict, as a terminal table, a CI exit code, JSON, or an MCP tool result for AI coding agents. The steering controller above is the example; any QNX C/C++ function works the same way.
 
 - **Demo video (2:50):** [youtu.be/AtsErFlF5T4](https://youtu.be/AtsErFlF5T4): the agent blocks the refactor, then passes the fix.
+- **AI agents:** [`llms.txt`](llms.txt), a plain-text map of every claim and the file that proves it.
 - **Judges:** [`JUDGE.md`](JUDGE.md), with every claim mapped to the file, log or command that shows it.
 - **Step-by-step tutorial:** [`codelab/`](codelab/README.md), with a timed clean-clone run log.
 - **Built for:** the [QNX Global Hackathon](https://qnx.devpost.com/) (Developer Tooling & Host Tools).
