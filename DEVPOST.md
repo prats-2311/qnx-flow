@@ -15,7 +15,7 @@ Catch the refactor that makes your real-time thread wait, before it merges.
 
 ### Bonus Category
 **Best Codelab / Tutorial**
-*Codelab URL:* `https://github.com/prats-2311/qnx-flow/blob/main/codelab/README.md`
+*Codelab URL:* `https://github.com/prats-2311/qnx-flow/blob/main/codelab/qnx-same-boot-ab-timing-gate/qnx-same-boot-ab-timing-gate.md` (QNX codelab format; submitted to qnx/codelabs as PR #176)
 
 ---
 
