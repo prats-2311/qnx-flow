@@ -6,7 +6,8 @@ verify each claim, and where the evidence lives, from one plain-text file at the
 Contract:
   llms.txt exists, starts with "# qnx-flow" and a "> " one-line summary, and has the sections
   "## Verify in 60 seconds", "## Claims and evidence", "## Key files" and "## Limits".
-  Every repo path it names in backticks (optionally with :line or :a-b) exists.
+  Every repo path it names in backticks (optionally with :line or :a-b) exists, except the licensed SDP
+  locations the user provides (qnx/sdp800, qnx/dot-qnx), which are git-ignored and absent in CI.
   Its v1/v2 catch counts match eval/results.json and eval/v2/results.json, and its steering ratio matches
   examples/reports/steer_by_wire.txt.
   README.md links to llms.txt.
@@ -17,6 +18,7 @@ import re
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+USER_PROVIDED = {"qnx/sdp800", "qnx/dot-qnx"}
 PATH_RE = r"`((?:src|include|examples|eval|docs|tests|codelab|qnx)/[\w./-]*[\w/]|[A-Z]+\.md|action\.yml|qnx-flow\.json)(?::\d+(?:-\d+)?)?`"
 
 
@@ -37,7 +39,7 @@ class LlmsTxtTests(unittest.TestCase):
             self.assertIn(h, self.text)
 
     def test_paths_exist(self):
-        paths = set(re.findall(PATH_RE, self.text))
+        paths = set(re.findall(PATH_RE, self.text)) - USER_PROVIDED
         self.assertGreaterEqual(len(paths), 12)
         for p in paths:
             self.assertTrue(os.path.exists(os.path.join(ROOT, p)), p)
