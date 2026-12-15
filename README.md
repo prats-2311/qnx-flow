@@ -92,6 +92,36 @@ The ratio depends on the run and the accelerator (`12.96x` emulated above; `31.7
 
 ---
 
+## Feature reference
+
+Everything `./qnx-flow --help` offers, in one place. Details for each are in [Quick Start](#quick-start) below.
+
+| Command / option | What it does |
+|---|---|
+| `init` | Writes a starter `qnx-flow.json` (target, SDP path, Docker image, timeout, flags, tests) and a `tests/` folder |
+| `build` | Cross-compiles the configured tests with QNX SDP 8.0 `qcc`, without booting |
+| `test` | Builds, boots QNX 8.0 in headless QEMU and runs a `qnx_test.h` suite: PASS/FAIL, cycles and latency per test |
+| `bench` | Microkernel IPC and scheduling latency benchmarks (`tests/ipc_benchmark.c` by default) |
+| `ab` | Same-boot interleaved A/B timing gate: verdict per case, agent checks, exit code 1 on a regression |
+| `watch` | Re-runs `test` whenever a file in `tests/`, `include/` or `src/` changes |
+| `mcp` | stdio MCP server for AI coding agents, with five tools: `qnx_build`, `qnx_run_tests`, `qnx_ab_compare`, `qnx_system_info`, `qnx_benchmark_latency` |
+| `mcp --config` | Prints a drop-in MCP JSON entry for your agent's settings |
+| `--suite` (`test`, `bench`, `ab`, `watch`) | The C/C++ suite file to build and run |
+| `--junit`, `--markdown`, `--html` (`test`, `bench`, `watch`) | JUnit XML, Markdown (also to `$GITHUB_STEP_SUMMARY`) and HTML reports. `watch` writes JUnit and Markdown; its `--html` is accepted but not written yet |
+| `--json` (`ab`) | The verdict JSON; identical to what `qnx_ab_compare` returns |
+| `--save-log` (`test`, `ab`) | Saves the raw serial log plus a `.env.json` sidecar; `examples/viz/steer_replay.py` turns an `ab` log into the steering replay page |
+| `--tail` (`ab`) | Adds the pre-registered p95 tail rule (q = 0.95, over 25% slower, alpha 0.01, at least 100 pairs) |
+| `--accel tcg\|kvm` (`ab`) | QEMU accelerator; KVM is `x86_64`-only |
+| `--arch x86_64\|aarch64le` (`ab`) | Target architecture; `aarch64le` runs under TCG |
+| `--timeout` (`ab`) | Overrides `timeout_sec` from the config |
+| `--config`, `-c` | Path to the config file (default `qnx-flow.json`) |
+| `--native` / `--docker` | Run `qcc` and `mkqnximage` from your PATH, or inside the `qnx-dev` container |
+| `"threshold"`, `"alpha"` in `qnx-flow.json` | The `ab` merge rule (defaults 0.10 and 0.01). Cases with fewer than 10 pairs report `INSUFFICIENT` |
+| `action.yml` | GitHub Action wrapper (runs `qnx-flow test`; needs a runner with a licensed SDP) |
+| [`codelab/`](codelab/) | Step-by-step tutorial from an empty project to a blocked merge |
+
+---
+
 ## Architecture Overview
 
 ![qnx-flow architecture](docs/img/architecture.svg)

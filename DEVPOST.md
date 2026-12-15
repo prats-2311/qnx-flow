@@ -33,6 +33,7 @@ QNX runs "the systems people bet their lives on, from medical devices and factor
 3. **Boots headless QEMU** (`qemu-system-x86_64` for `x86_64`; `qemu-system-aarch64 -machine virt -cpu cortex-a57` under TCG for `aarch64le`) without interactive prompts and captures virtual serial (`COM1`) output. `aarch64le`: TCG only (Apple Silicon HVF is not supported yet), and KVM (`--accel kvm`) is `x86_64`-only in this tool.
 4. **Runs same-boot interleaved A/B timing gates and unit checks** in QEMU (emulated) execution using `ClockCycles()`, `SYSPAGE_ENTRY(qtime)->cycles_per_sec`, `include/qnx_test.h`, and `include/qnx_flow_agent.h`, failing the command when regressions, missing proofs, crashes, or incomplete reports occur.
 5. **Outputs identical verdict JSON from `ab --json` and `qnx_ab_compare` (MCP)** plus JUnit XML, GitHub Step Summary Markdown, and HTML reports; any CI job can gate on the exit code (the shipped GitHub Actions workflow is untested).
+6. **Also in the box:** `init` (starter config), `build`, `test` with JUnit/HTML/Markdown reports, `bench` (microkernel IPC and latency), `watch` (re-run on save), `--tail` (pre-registered p95 rule), `--accel kvm`, `--arch aarch64le`, `--save-log` plus the steering replay page, `mcp --config` (drop-in agent config), a GitHub Action wrapper and a step-by-step `codelab/`. Every command and flag is listed in the README's Feature reference.
 
 #### How It Uses QNX 8.0
 `qnx-flow` integrates directly with QNX SDP 8.0 tooling and kernel APIs:
