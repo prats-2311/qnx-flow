@@ -2,6 +2,8 @@
 
 Learn how to run QNX Neutrino 8.0 tests in headless QEMU, catch microarchitectural and priority-inversion timing regressions in a single boot with `qnx-flow ab`, and wire the exit code into CI.
 
+A version in the [QNX codelab format](qnx-same-boot-ab-timing-gate/qnx-same-boot-ab-timing-gate.md) (for [qnx.github.io/codelabs](https://qnx.github.io/codelabs/)) walks through the same task with real outputs from a fresh clone.
+
 All timings shown in this codelab were executed under **QEMU (emulated)** (`QEMU TCG (emulated)`) and represent emulated execution rather than bare-metal hardware determinism.
 
 ---
