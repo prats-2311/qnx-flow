@@ -95,13 +95,21 @@ def compile_test(
         workspace_dir=workspace_dir,
     )
 
-    res = subprocess.run(
-        cmd,
-        cwd=workspace_dir if use_native else None,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    try:
+        res = subprocess.run(
+            cmd,
+            cwd=workspace_dir if use_native else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except FileNotFoundError as e:
+        tool = e.filename or cmd[0]
+        print(f"\n[qnx-flow] Cross-compilation failed for {source_file}: '{tool}' was not found on PATH.",
+              file=sys.stderr)
+        print("[qnx-flow] Fix: source the QNX SDP environment (source <sdp>/qnxsdp-env.sh), or run with --docker.",
+              file=sys.stderr)
+        return False
     if res.returncode != 0:
         print(f"\n[qnx-flow] Cross-compilation failed for {source_file}:", file=sys.stderr)
         print(res.stderr, file=sys.stderr)

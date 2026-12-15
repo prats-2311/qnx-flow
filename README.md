@@ -98,7 +98,7 @@ Everything `./qnx-flow --help` offers, in one place. Details for each are in [Qu
 
 | Command / option | What it does |
 |---|---|
-| `init` | Writes a starter `qnx-flow.json` (target, SDP path, Docker image, timeout, flags, tests) and a `tests/` folder |
+| `init` | Writes a starter `qnx-flow.json` (target, SDP path, Docker image, timeout, flags, tests), `tests/` and `include/` folders and a VS Code `tasks.json` |
 | `build` | Cross-compiles the configured tests with QNX SDP 8.0 `qcc`, without booting |
 | `test` | Builds, boots QNX 8.0 in headless QEMU and runs a `qnx_test.h` suite: PASS/FAIL, cycles and latency per test |
 | `bench` | Microkernel IPC and scheduling latency benchmarks (`tests/ipc_benchmark.c` by default) |
