@@ -19,6 +19,8 @@ Unit tests answer "is it correct?", not "did it get slower?". On a real-time sys
 
 In this codelab you use [qnx-flow](https://github.com/prats-2311/qnx-flow), an open-source (Apache-2.0) host tool, to compile the old and new version of a function for QNX 8.0, boot QNX once in QEMU, and time both versions interleaved on a real-time thread. You then catch a refactor that swaps a `pthread_mutex_t` for a `sem_t`: both versions pass their functional tests, but the steering thread waits about 13 times longer for its lock.
 
+This codelab is also submitted to the official [QNX codelabs](https://qnx.github.io/codelabs/) site as [qnx/codelabs pull request #176](https://github.com/qnx/codelabs/pull/176).
+
 ### What you'll build
 
 - A two-function A/B case with `QNX_AB_CASE` that qnx-flow reports as `REGRESSION`.
