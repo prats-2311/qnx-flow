@@ -2,7 +2,7 @@
 
 > Same-boot A/B timing gate for QNX Neutrino RTOS 8.0: it compiles the old and new version of a function with QNX SDP 8.0 qcc, boots QNX 8.0 once in QEMU, times both interleaved on a SCHED_FIFO 60 thread pinned to CPU 0, verifies from inside QNX how that thread ran, and returns one verdict as a terminal table, a CI exit code, JSON, or an MCP tool result for AI coding agents.
 
-Entry: QNX Global Hackathon, category Developer Tooling & Host Tools (plus Best Codelab / Tutorial). Licence: Apache-2.0. Demo video (2:50): https://youtu.be/AtsErFlF5T4 . Human judge guide: `JUDGE.md`. Every number below comes from a committed file in this repository. All timings are from QEMU (TCG emulated unless marked KVM), so compare A with B, not absolute times.
+Entry: QNX Global Hackathon, category Developer Tooling & Host Tools (plus Best Codelab / Tutorial: the submitted codelab is `codelab/qnx-same-boot-ab-timing-gate/qnx-same-boot-ab-timing-gate.md`, in the QNX codelab format and also opened as https://github.com/qnx/codelabs/pull/176 ). Licence: Apache-2.0. Demo video (2:50): https://youtu.be/AtsErFlF5T4 . Human judge guide: `JUDGE.md`. Every number below comes from a committed file in this repository. All timings are from QEMU (TCG emulated unless marked KVM), so compare A with B, not absolute times.
 
 ## Verify in 60 seconds
 No QNX licence needed:
@@ -26,7 +26,8 @@ With a licensed QNX SDP 8.0 at `qnx/sdp800` and Docker (`docker build --platform
 ## Key files
 - `README.md`: overview, try-it steps, how it uses QNX (file:line table), feature reference, limits.
 - `JUDGE.md`: 90-second path and per-criterion evidence for human judges.
-- `codelab/README.md`: step-by-step tutorial; `codelab/RUNLOG.md` is a timed clean-clone run.
+- `codelab/qnx-same-boot-ab-timing-gate/qnx-same-boot-ab-timing-gate.md`: the submitted codelab in the QNX codelab format (qnx.github.io/codelabs metadata, 8 steps with durations, outputs from a fresh-clone run on 2026-12-15); its format is checked by `tests/host/test_qnx_codelab_format.py`. Opened as qnx/codelabs pull request #176 (open, not yet merged).
+- `codelab/README.md`: the original step-by-step tutorial; `codelab/RUNLOG.md` is a timed clean-clone run.
 - `src/cli.py`: CLI commands (`init`, `build`, `test`, `bench`, `ab`, `watch`, `mcp`) and the A/B pipeline (`run_ab_pipeline`).
 - `src/abstats.py`: median ratio and Mann-Whitney U; `src/abharness.py`: verdicts (REGRESSION, FASTER, PAR, INSUFFICIENT).
 - `src/compiler.py` (qcc), `src/image.py` (mkqnximage), `src/runner.py` (headless QEMU), `src/mcp_server.py` (MCP over stdio).
